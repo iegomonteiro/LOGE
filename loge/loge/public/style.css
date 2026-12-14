@@ -1253,3 +1253,24 @@ input:focus { border-color: var(--gold-dim); }
 @media (max-width: 480px) {
   .avatar-cat { padding: .4rem .65rem; font-size: .78rem; }
 }
+
+/* grade de avatares: miniaturas pequenas e inteiras, sem esticar nem cortar */
+.avatar-grid,
+#sem-perfil #passo-avatar .avatar-grid,
+#bloco-editar .avatar-grid {
+  grid-template-columns: repeat(auto-fill, minmax(64px, 72px));
+  justify-content: center;
+  gap: .6rem;
+  max-height: 264px;
+  padding: .7rem;
+}
+.avatar-opcao { width: 100%; aspect-ratio: 1; }
+.avatar-opcao img { object-fit: contain; }
+@media (max-width: 480px) {
+  .avatar-grid,
+  #sem-perfil #passo-avatar .avatar-grid,
+  #bloco-editar .avatar-grid {
+    grid-template-columns: repeat(auto-fill, minmax(56px, 64px));
+    max-height: 216px;
+  }
+}
