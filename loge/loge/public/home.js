@@ -9,7 +9,12 @@ let fotoNova = null;
 let sufixoAvatar = ""; // muda ao embaralhar: gera outra leva de seeds
 
 function mostrar(qual) {
-  for (const id of ["sem-perfil", "com-perfil", "rapida"]) $(id).hidden = id !== qual;
+  const comPerfil = qual === "com-perfil";
+  $("sem-perfil").hidden = comPerfil;
+  $("com-perfil").hidden = !comPerfil;
+  $("minhas-salas").hidden = !comPerfil;
+  $("nova-fixa").hidden = !comPerfil;
+  $("criar-sem-perfil").hidden = comPerfil;
 }
 
 function criarSalaRapida(senhaEl) {
@@ -184,9 +189,22 @@ $("recuperar-ok").onclick = () => {
   salvarPerfil(perfil);
   abrirPainel();
 };
-$("so-rapida").onclick = () => mostrar("rapida");
-$("voltar-g").onclick = () => mostrar("sem-perfil");
-$("criar-g").onclick = () => criarSalaRapida($("senha-sala-g"));
+$("so-rapida").onclick = () => {
+  $("cartao-rapida").scrollIntoView({ behavior: "smooth", block: "center" });
+  $("senha-sala").focus({ preventScroll: true });
+};
+$("mostrar-recuperar").onclick = () => { $("recuperar").hidden = !$("recuperar").hidden; };
+
+/* entrar com código ou link de sala */
+$("entrar-codigo-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const bruto = $("codigo-sala").value.trim();
+  const m = bruto.match(/\/sala\/([A-Za-z0-9-]+)/) || bruto.match(/^([A-Za-z0-9-]{4,64})$/);
+  const erro = $("codigo-sala-erro");
+  if (!m) { erro.hidden = false; erro.textContent = "Cole o código ou o link da sala."; return; }
+  erro.hidden = true;
+  location.href = "/sala/" + m[1];
+});
 
 /* ---------- com perfil ---------- */
 function abrirPainel() {
@@ -287,7 +305,7 @@ async function carregarSalas() {
     if (!salas.length) {
       const p = document.createElement("p");
       p.className = "sub peq";
-      p.textContent = "Você ainda não tem salas fixas.";
+      p.textContent = "Você ainda não tem salas fixas. Crie a primeira no cartão \"Criar sala\" aqui em cima.";
       lista.append(p);
     }
     for (const s of salas) lista.append(linhaDe(s));
@@ -355,7 +373,7 @@ const conta = iniciarConta({
     else perfil = { ...perfil, nome: remoto.username, foto,
                     avatarEstilo: remoto.avatar_style, avatarSeed: remoto.avatar_seed };
     salvarPerfil(perfil);
-    if ($("rapida").hidden) abrirPainel();
+    abrirPainel();
   },
 });
 

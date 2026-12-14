@@ -16,7 +16,7 @@
 </head>
 <body>
   <header id="conta-barra">
-    <a class="conta-marca" href="/"><img src="/logo.svg" alt="" width="30" height="30"><span>Loge</span></a>
+    <a class="conta-marca" href="/"><img src="/logo.svg" alt="" width="30" height="30"><span>LOGE</span></a>
     <div id="conta-acoes">
       <button id="conta-entrar" class="btn">Entrar</button>
       <button id="conta-criar" class="btn primario">Criar conta</button>
@@ -57,121 +57,142 @@
     </div>
   </div>
 
-  <main id="entrada" class="home">
-    <!-- 1) sem perfil: criar ou recuperar -->
-    <section id="sem-perfil" class="cartao" hidden>
-      <img src="/logo.svg" alt="" width="96" height="96">
-      <h1 class="marca">Loge</h1>
-      <span class="filete"></span>
-      <p class="tag">Seu camarote particular.</p>
-      <p class="sub peq">Assista junto, de onde estiver: crie uma sala, mande o link e aperte o play.</p>
+  <main id="entrada" class="home home-proto">
+    <section class="hero-home">
+      <img src="/logo.svg" alt="" width="72" height="72">
+      <h1>Seu camarote particular</h1>
+      <p>Assista junto, de onde estiver: crie uma sala, mande o link e aperte o play.</p>
+    </section>
 
-      <!-- passo 1: nome -->
-      <div id="passo-nome">
-        <input id="novo-nome" placeholder="Seu nome" maxlength="24" autocomplete="nickname">
-        <button id="ir-avatar" class="btn primario grande">Continuar</button>
-        <button id="so-rapida" class="link">Só quero uma sala rápida</button>
-        <div id="recuperar" hidden class="bloco">
-          <input id="codigo-in" placeholder="Cole o código aqui" autocomplete="off" spellcheck="false">
-          <button id="recuperar-ok" class="btn">Recuperar perfil</button>
+    <section class="acoes-home" aria-label="Ações">
+      <article class="acao-cartao destaque">
+        <h2>Criar sala</h2>
+        <p>Sala fixa: o link nunca muda e você é sempre o anfitrião.</p>
+        <form id="nova-fixa" class="acao-form">
+          <input id="fx-nome" placeholder="Nome da sala (ex.: Cinema de sexta)" maxlength="40" required>
+          <input id="fx-senha" type="password" placeholder="Senha (opcional)" maxlength="64" autocomplete="new-password">
+          <button class="btn primario grande">Criar sala</button>
+          <p id="fx-erro" class="sub erro" hidden></p>
+        </form>
+        <div id="criar-sem-perfil" class="acao-form" hidden>
+          <p class="sub peq">Crie seu perfil aqui embaixo para ter salas fixas.</p>
+          <a class="btn primario grande" href="#perfil-home">Criar meu perfil</a>
         </div>
-        <p id="erro-perfil" class="sub erro" hidden></p>
+      </article>
+
+      <article class="acao-cartao">
+        <h2>Entrar com código</h2>
+        <p>Recebeu um código ou link de sala? Cole aqui e entre direto.</p>
+        <form id="entrar-codigo-form" class="acao-form">
+          <input id="codigo-sala" placeholder="Código ou link da sala" autocomplete="off" spellcheck="false">
+          <button class="btn grande">Entrar na sala</button>
+          <p id="codigo-sala-erro" class="sub erro" hidden></p>
+        </form>
+      </article>
+
+      <article class="acao-cartao" id="cartao-rapida">
+        <h2>Sala rápida</h2>
+        <p>Sem conta e sem perfil. Some quando todo mundo sai — boa para uma noite só.</p>
+        <div class="acao-form">
+          <input id="senha-sala" type="password" placeholder="Senha (opcional)" maxlength="64" autocomplete="new-password">
+          <button id="criar" class="btn grande">Criar sala rápida</button>
+        </div>
+      </article>
+    </section>
+
+    <section id="perfil-home" class="painel-proto">
+      <!-- sem perfil: criar ou recuperar -->
+      <div id="sem-perfil" hidden>
+        <h2 class="marca-titulo">Crie seu perfil</h2>
+        <p class="sub peq">Seu nome e avatar para entrar nas salas. Fica salvo neste aparelho; com conta, vai junto para qualquer um.</p>
+        <div id="passo-nome" class="passo-perfil">
+          <input id="novo-nome" placeholder="Seu nome" maxlength="24" autocomplete="nickname">
+          <button id="ir-avatar" class="btn primario grande">Continuar</button>
+          <button id="so-rapida" class="link">Só quero uma sala rápida</button>
+          <button id="mostrar-recuperar" class="link">Já tenho um código de perfil</button>
+          <div id="recuperar" hidden class="bloco">
+            <input id="codigo-in" placeholder="Cole o código aqui" autocomplete="off" spellcheck="false">
+            <button id="recuperar-ok" class="btn">Recuperar perfil</button>
+          </div>
+          <p id="erro-perfil" class="sub erro" hidden></p>
+        </div>
+
+        <div id="passo-avatar" hidden>
+          <h3 class="marca-titulo">Escolha seu avatar</h3>
+          <div class="avatar-layout">
+            <div class="avatar-preview">
+              <span id="novo-foto" class="disco grande-disco"></span>
+              <label class="foto-botao">
+                <small>Ou enviar minha foto</small>
+                <input id="novo-arquivo" type="file" accept="image/*" hidden>
+              </label>
+            </div>
+            <div class="avatar-selector">
+              <div class="avatar-cats" role="tablist" aria-label="Categorias de avatar"></div>
+              <div class="avatar-tabs" role="tablist" aria-label="Estilos de avatar"></div>
+              <div id="avatar-grid" class="avatar-grid"></div>
+              <div class="avatar-rodape">
+                <small class="avatar-contador"></small>
+                <button type="button" id="embaralhar" class="link">🎲 Embaralhar avatares</button>
+              </div>
+            </div>
+          </div>
+          <div class="perfil-acoes">
+            <button id="criar-perfil" class="btn primario grande">Criar perfil</button>
+            <button id="voltar-nome" class="link">Voltar</button>
+          </div>
+          <p id="erro-avatar" class="sub erro" hidden></p>
+        </div>
       </div>
 
-      <!-- passo 2: escolha do avatar -->
-      <div id="passo-avatar" hidden>
-        <p class="sub">Escolha um avatar ou envie uma foto.</p>
+      <!-- com perfil -->
+      <div id="com-perfil" hidden>
+        <header class="topo-home">
+          <span id="meu-foto" class="disco"></span>
+          <div class="quem"><small>Perfil</small><strong id="meu-nome"></strong></div>
+          <button id="editar-perfil" class="btn">Editar</button>
+          <button id="ver-codigo" class="btn">Meu código</button>
+          <button id="sair-perfil" class="btn">Sair</button>
+        </header>
 
-        <div class="avatar-preview">
-          <span id="novo-foto" class="disco grande-disco"></span>
-        </div>
-
-        <div class="avatar-selector">
-          <div class="avatar-cats" role="tablist" aria-label="Categorias de avatar"></div>
-          <div class="avatar-tabs" role="tablist" aria-label="Estilos de avatar"></div>
-          <div id="avatar-grid" class="avatar-grid"></div>
-          <div class="avatar-rodape">
-            <small class="avatar-contador"></small>
-            <button type="button" id="embaralhar" class="link">🎲 Embaralhar avatares</button>
+        <div id="bloco-editar" class="bloco" hidden>
+          <h3 class="marca-titulo">Escolha seu avatar</h3>
+          <div class="avatar-layout">
+            <div class="avatar-preview">
+              <span id="ed-foto" class="disco grande-disco"></span>
+              <label class="foto-botao">
+                <small>Ou enviar outra foto</small>
+                <input id="ed-arquivo" type="file" accept="image/*" hidden>
+              </label>
+            </div>
+            <div class="avatar-selector">
+              <div class="avatar-cats" role="tablist" aria-label="Categorias de avatar"></div>
+              <div class="avatar-tabs" role="tablist" aria-label="Estilos de avatar"></div>
+              <div id="avatar-grid-ed" class="avatar-grid"></div>
+              <div class="avatar-rodape">
+                <small class="avatar-contador"></small>
+                <button type="button" id="embaralhar-ed" class="link">🎲 Embaralhar avatares</button>
+              </div>
+            </div>
+          </div>
+          <div class="perfil-acoes">
+            <input id="ed-nome" placeholder="Seu nome" maxlength="24">
+            <button id="ed-salvar" class="btn primario grande">Salvar</button>
           </div>
         </div>
 
-        <label class="foto-botao" style="margin-top:.6rem">
-          <small>Ou enviar minha foto</small>
-          <input id="novo-arquivo" type="file" accept="image/*" hidden>
-        </label>
-
-        <button id="criar-perfil" class="btn primario grande">Criar perfil</button>
-        <button id="voltar-nome" class="link">Voltar</button>
-        <p id="erro-avatar" class="sub erro" hidden></p>
+        <div id="bloco-codigo" class="bloco" hidden>
+          <p class="sub">Este código é a chave do seu perfil e das suas salas fixas. Guarde num lugar seguro: com ele você recupera tudo em outro aparelho ou se limpar os dados do navegador. <strong>Quem tiver o código vira você: não mostre a ninguém.</strong></p>
+          <code id="codigo-txt"></code>
+          <button id="copiar-codigo" class="btn">Copiar código</button>
+        </div>
       </div>
     </section>
 
-    <!-- 2) com perfil -->
-    <section id="com-perfil" class="painel-home" hidden>
-      <header class="topo-home">
-        <span id="meu-foto" class="disco"></span>
-        <div class="quem"><small>Perfil</small><strong id="meu-nome"></strong></div>
-        <button id="editar-perfil" class="btn">Editar</button>
-        <button id="ver-codigo" class="btn">Meu código</button>
-        <button id="sair-perfil" class="btn">Sair</button>
-      </header>
-
-      <div id="bloco-editar" class="bloco" hidden>
-        <div class="avatar-preview">
-          <span id="ed-foto" class="disco grande-disco"></span>
-        </div>
-        <div class="avatar-selector">
-          <div class="avatar-cats" role="tablist" aria-label="Categorias de avatar"></div>
-          <div class="avatar-tabs" role="tablist" aria-label="Estilos de avatar"></div>
-          <div id="avatar-grid-ed" class="avatar-grid"></div>
-          <div class="avatar-rodape">
-            <small class="avatar-contador"></small>
-            <button type="button" id="embaralhar-ed" class="link">🎲 Embaralhar avatares</button>
-          </div>
-        </div>
-        <label class="foto-botao" style="margin-top:.5rem">
-          <small>Ou enviar outra foto</small>
-          <input id="ed-arquivo" type="file" accept="image/*" hidden>
-        </label>
-        <input id="ed-nome" placeholder="Seu nome" maxlength="24">
-        <button id="ed-salvar" class="btn primario">Salvar</button>
-      </div>
-
-      <div id="bloco-codigo" class="bloco" hidden>
-        <p class="sub">Este código é a chave do seu perfil e das suas salas fixas. Guarde num lugar seguro: com ele você recupera tudo em outro aparelho ou se limpar os dados do navegador. <strong>Quem tiver o código vira você: não mostre a ninguém.</strong></p>
-        <code id="codigo-txt"></code>
-        <button id="copiar-codigo" class="btn">Copiar código</button>
-      </div>
-
-      <h2 class="marca-titulo">Minhas salas fixas</h2>
-      <p class="sub peq">O link nunca muda e a sala não some quando fica vazia. Você é sempre o anfitrião.</p>
+    <section id="minhas-salas" class="painel-proto" hidden>
+      <h2 class="marca-titulo">Minhas salas</h2>
+      <p class="sub peq">Suas salas fixas, sempre no mesmo link.</p>
       <div id="minhas" class="lista"></div>
-
-      <form id="nova-fixa" class="bloco linha">
-        <input id="fx-nome" placeholder="Nome da sala (ex.: Cinema de sexta)" maxlength="40" required>
-        <input id="fx-senha" type="password" placeholder="Senha (opcional)" maxlength="64" autocomplete="new-password">
-        <button class="btn primario">Criar sala fixa</button>
-        <p id="fx-erro" class="sub erro" hidden></p>
-      </form>
-
-      <h2 class="marca-titulo">Sala rápida</h2>
-      <p class="sub peq">Some quando todo mundo sai. Boa para uma noite só.</p>
-      <div class="bloco linha">
-        <input id="senha-sala" type="password" placeholder="Senha (opcional)" maxlength="64" autocomplete="new-password">
-        <button id="criar" class="btn">Criar sala rápida</button>
-      </div>
-    </section>
-
-    <!-- 3) sala rápida sem perfil -->
-    <section id="rapida" class="cartao" hidden>
-      <img src="/logo.svg" alt="" width="96" height="96">
-      <h1 class="marca">Loge</h1>
-      <span class="filete"></span>
-      <input id="senha-sala-g" type="password" placeholder="Senha da sala (opcional)" maxlength="64">
-      <button id="criar-g" class="btn primario grande">Criar sala rápida</button>
-      <p class="sub">Depois é só mandar o link para os amigos.</p>
-      <button id="voltar-g" class="link">Voltar</button>
     </section>
   </main>
   <footer style="text-align:center;padding:16px 10px 20px;font-size:12.5px;opacity:.65">Desenvolvido por <a href="https://github.com/iegomonteiro" target="_blank" rel="noopener">Iego</a></footer>
