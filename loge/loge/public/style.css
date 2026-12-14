@@ -11,7 +11,7 @@
   --gold-dim: rgba(217, 164, 65, .38);
   --line: #2a2e3a;
   --r: 12px;
-  --serif: "Playfair Display", Georgia, "Times New Roman", serif;
+  --serif: 'Inter', system-ui, sans-serif;
   --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
@@ -1344,3 +1344,6 @@ input:focus { border-color: var(--gold-dim); }
 /* credito no rodape: dourado discreto, sem azul de link */
 footer a, footer a:visited { color: var(--gold, #d9a441); text-decoration: none; }
 footer a:hover { color: var(--amber, #ffb347); text-decoration: underline; }
+
+/* titulos na mesma fonte moderna do prototipo aprovado */
+h1, h2, h3, .marca-titulo, .acao-cartao h2 { font-family: 'Inter', system-ui, sans-serif; font-weight: 700; letter-spacing: -0.02em; }
