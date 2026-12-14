@@ -5,6 +5,22 @@
 const CHAVE = "loge:perfil";
 const FOTO_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const AVATAR_RE = /^\/avatars_loge\/avatars\/(historicas|cinema|monstros)\/foto_\d{2}\.png$/;
+// Avatares gerados pelo DiceBear (https://www.dicebear.com): a URL guarda estilo + seed,
+// então o mesmo avatar aparece em qualquer aparelho sem hospedar imagem nenhuma.
+export const ESTILOS_AVATAR = [
+  { id: "notionists", nome: "Notionists" },
+  { id: "micah", nome: "Micah" },
+  { id: "adventurer", nome: "Adventurer" },
+];
+const DICEBEAR_RE = /^https:\/\/api\.dicebear\.com\/9\.x\/(notionists|micah|adventurer)\/svg\?seed=([A-Za-z0-9_-]{1,64})$/;
+export const urlAvatar = (estilo, seed) =>
+  `https://api.dicebear.com/9.x/${estilo}/svg?seed=${encodeURIComponent(seed)}`;
+export function dadosDoAvatar(foto) {
+  const m = typeof foto === "string" && foto.match(DICEBEAR_RE);
+  return m ? { estilo: m[1], seed: m[2] } : null;
+}
+export const fotoValida = (foto) =>
+  typeof foto === "string" && (FOTO_RE.test(foto) || AVATAR_RE.test(foto) || DICEBEAR_RE.test(foto)) ? foto : null;
 
 const hex = (n) =>
   Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -13,8 +29,10 @@ export function lerPerfil() {
   try {
     const p = JSON.parse(localStorage.getItem(CHAVE));
     if (p && /^[a-f0-9]{16}$/.test(p.id) && /^[a-f0-9]{32}$/.test(p.token) && typeof p.nome === "string") {
-      const foto = p.foto && (FOTO_RE.test(p.foto) || AVATAR_RE.test(p.foto)) ? p.foto : null;
-      return { id: p.id, token: p.token, nome: p.nome.slice(0, 24), foto };
+      const foto = fotoValida(p.foto);
+      const av = dadosDoAvatar(foto);
+      return { id: p.id, token: p.token, nome: p.nome.slice(0, 24), foto,
+               avatarEstilo: av?.estilo || null, avatarSeed: av?.seed || null };
     }
   } catch {}
   return null;
@@ -72,7 +90,7 @@ export function corDe(texto) {
 
 export function pintarDisco(disco, nome, foto) {
   disco.textContent = "";
-  if (foto && (FOTO_RE.test(foto) || AVATAR_RE.test(foto))) {
+  if (fotoValida(foto)) {
     disco.style.background = `center / cover no-repeat url("${foto}")`;
     return;
   }
@@ -83,15 +101,9 @@ export function pintarDisco(disco, nome, foto) {
   disco.append(inicial);
 }
 
-// Lista de avatares disponíveis por categoria
-export const AVATARES = {
-  historicas: Array.from({ length: 12 }, (_, i) => `/avatars_loge/avatars/historicas/foto_${String(i + 1).padStart(2, "0")}.png`),
-  cinema: Array.from({ length: 12 }, (_, i) => `/avatars_loge/avatars/cinema/foto_${String(i + 1).padStart(2, "0")}.png`),
-  monstros: Array.from({ length: 16 }, (_, i) => `/avatars_loge/avatars/monstros/foto_${String(i + 1).padStart(2, "0")}.png`),
-};
-
-export const CATEGORIAS = [
-  { id: "historicas", nome: "Históricas" },
-  { id: "cinema", nome: "Cinema" },
-  { id: "monstros", nome: "Monstros" },
-];
+// Opções do seletor: 12 seeds por estilo do DiceBear (o botão "Embaralhar" troca as seeds)
+const SEEDS = ["cine", "loge", "pipoca", "tela", "noite", "filme", "sofa", "luz", "cena", "palco", "vinil", "lua"];
+export const avataresDoEstilo = (estilo, sufixo = "") =>
+  SEEDS.map((s) => urlAvatar(estilo, sufixo ? `${s}-${sufixo}` : s));
+export const AVATARES = Object.fromEntries(ESTILOS_AVATAR.map((e) => [e.id, avataresDoEstilo(e.id)]));
+export const CATEGORIAS = ESTILOS_AVATAR;

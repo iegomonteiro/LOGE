@@ -1,10 +1,12 @@
-import { lerPerfil, salvarPerfil, sairDoPerfil, novoPerfil, credenciais, codigoDe, perfilDoCodigo, pintarDisco, reduzirFoto, AVATARES, CATEGORIAS } from "/perfil.js";
+import { lerPerfil, salvarPerfil, sairDoPerfil, novoPerfil, credenciais, codigoDe, perfilDoCodigo, pintarDisco, reduzirFoto, avataresDoEstilo, dadosDoAvatar, urlAvatar } from "/perfil.js";
+import { iniciarConta } from "/auth.js";
 
 const $ = (id) => document.getElementById(id);
 const novoId = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 let perfil = lerPerfil();
 let fotoNova = null;
+let sufixoAvatar = ""; // muda ao embaralhar: gera outra leva de seeds
 
 function mostrar(qual) {
   for (const id of ["sem-perfil", "com-perfil", "rapida"]) $(id).hidden = id !== qual;
@@ -26,7 +28,7 @@ async function pedir(url, corpo) {
 /* ---------- seletor de avatares ---------- */
 function montarGrid(gridEl, categoria, onSelect) {
   gridEl.textContent = "";
-  const lista = AVATARES[categoria] || [];
+  const lista = avataresDoEstilo(categoria, sufixoAvatar);
   for (const src of lista) {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -63,8 +65,17 @@ function setupTabs(tabsContainer, gridId, previewId, isEdit = false) {
     tab.onclick = () => ativar(tab.dataset.cat);
   });
 
-  ativar("historicas");
+  ativar("notionists");
 }
+
+function embaralhar(tabsSel, gridId, previewId, isEdit) {
+  sufixoAvatar = Math.random().toString(36).slice(2, 8);
+  const ativa = document.querySelector(`${tabsSel} .avatar-tab.ativo`);
+  setupTabs(document.querySelector(tabsSel), gridId, previewId, isEdit);
+  if (ativa) document.querySelector(`${tabsSel} .avatar-tab[data-cat="${ativa.dataset.cat}"]`)?.click();
+}
+$("embaralhar").onclick = () => embaralhar("#passo-avatar .avatar-tabs", "avatar-grid", "novo-foto", false);
+$("embaralhar-ed").onclick = () => embaralhar("#bloco-editar .avatar-tabs", "avatar-grid-ed", "ed-foto", true);
 
 async function escolherFoto(input, alvo, nome) {
   const f = input.files[0];
@@ -90,6 +101,7 @@ $("ir-avatar").onclick = () => {
   erroPerfil("");
   $("passo-nome").hidden = true;
   $("passo-avatar").hidden = false;
+  if (!fotoNova) fotoNova = urlAvatar("notionists", nome);
   pintarDisco($("novo-foto"), nome, fotoNova);
   setupTabs(document.querySelector("#passo-avatar .avatar-tabs"), "avatar-grid", "novo-foto");
 };
@@ -168,12 +180,8 @@ $("editar-perfil").onclick = () => {
     $("ed-nome").value = perfil.nome;
     pintarDisco($("ed-foto"), perfil.nome, perfil.foto);
     setupTabs(document.querySelector("#bloco-editar .avatar-tabs"), "avatar-grid-ed", "ed-foto", true);
-    if (perfil.foto && perfil.foto.includes("/avatars")) {
-      const parts = perfil.foto.split("/");
-      const cat = parts[parts.length - 2];
-      const tab = document.querySelector(`#bloco-editar .avatar-tab[data-cat="${cat}"]`);
-      if (tab) tab.click();
-    }
+    const av = dadosDoAvatar(perfil.foto);
+    if (av) document.querySelector(`#bloco-editar .avatar-tab[data-cat="${av.estilo}"]`)?.click();
   }
 };
 
@@ -185,13 +193,23 @@ $("ed-arquivo").addEventListener("change", async () => {
   }
 });
 
-$("ed-salvar").onclick = () => {
+$("ed-salvar").onclick = async () => {
   const nome = $("ed-nome").value.trim();
   if (!nome) return;
-  perfil = { ...perfil, nome: nome.slice(0, 24), foto: fotoNova };
+  const av = dadosDoAvatar(fotoNova);
+  perfil = { ...perfil, nome: nome.slice(0, 24), foto: fotoNova,
+             avatarEstilo: av?.estilo || null, avatarSeed: av?.seed || null };
   salvarPerfil(perfil);
   $("bloco-editar").hidden = true;
   abrirPainel();
+  if (conta.logado) {
+    // Foto enviada do aparelho fica só local; nome e avatar DiceBear vão para a conta.
+    const r = await conta.salvarPerfilRemoto({
+      username: perfil.nome,
+      ...(av ? { avatar_style: av.estilo, avatar_seed: av.seed } : {}),
+    });
+    if (!r.ok && r.motivo !== "sem-conta") alert("Salvei neste aparelho, mas a conta recusou: " + r.motivo);
+  }
 };
 
 $("ver-codigo").onclick = () => {
@@ -290,5 +308,19 @@ function linhaDe(s) {
   li.append(info, acoes);
   return li;
 }
+
+/* ---------- conta (Supabase) ---------- */
+// Logar traz nome + avatar da nuvem para o perfil local, sem trocar o
+// id/token que provam a posse das salas fixas neste navegador.
+const conta = iniciarConta({
+  aoLogar(remoto) {
+    const foto = urlAvatar(remoto.avatar_style, remoto.avatar_seed);
+    if (!perfil) perfil = novoPerfil(remoto.username, foto);
+    else perfil = { ...perfil, nome: remoto.username, foto,
+                    avatarEstilo: remoto.avatar_style, avatarSeed: remoto.avatar_seed };
+    salvarPerfil(perfil);
+    if ($("rapida").hidden) abrirPainel();
+  },
+});
 
 if (perfil) abrirPainel(); else mostrar("sem-perfil");

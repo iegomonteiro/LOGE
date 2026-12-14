@@ -15,6 +15,48 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <header id="conta-barra">
+    <a class="conta-marca" href="/"><img src="/logo.svg" alt="" width="30" height="30"><span>Loge</span></a>
+    <div id="conta-acoes">
+      <button id="conta-entrar" class="btn">Entrar</button>
+      <button id="conta-criar" class="btn primario">Criar conta</button>
+    </div>
+    <div id="conta-usuario" hidden>
+      <span id="conta-foto" class="disco mini-disco"></span>
+      <strong id="conta-nome"></strong>
+      <button id="conta-sair" class="btn">Sair da conta</button>
+    </div>
+  </header>
+
+  <div id="conta-modal" hidden role="dialog" aria-modal="true" aria-label="Conta no Loge">
+    <div class="conta-cartao">
+      <button id="conta-fechar" class="conta-fechar" aria-label="Fechar">×</button>
+      <img src="/logo.svg" alt="" width="54" height="54">
+      <h2 class="marca-titulo">Sua conta no Loge</h2>
+      <p class="sub peq">Nome e avatar salvos na nuvem, iguais em qualquer aparelho.</p>
+      <p id="conta-aviso" class="sub peq" hidden></p>
+
+      <form id="form-entrar" class="conta-form">
+        <input id="entrar-email" type="email" placeholder="E-mail" autocomplete="email" required>
+        <input id="entrar-senha" type="password" placeholder="Senha" autocomplete="current-password" required>
+        <button class="btn primario grande">Entrar</button>
+        <button type="button" id="ir-criar" class="link">Ainda não tenho conta</button>
+      </form>
+
+      <form id="form-criar" class="conta-form" hidden>
+        <input id="criar-nome" placeholder="Nome de usuário" maxlength="24" autocomplete="nickname" required>
+        <input id="criar-email" type="email" placeholder="E-mail" autocomplete="email" required>
+        <input id="criar-senha" type="password" placeholder="Senha (mín. 6 caracteres)" autocomplete="new-password" required>
+        <button class="btn primario grande">Criar conta</button>
+        <button type="button" id="ir-entrar" class="link">Já tenho conta</button>
+      </form>
+
+      <div class="conta-ou"><span>ou</span></div>
+      <button id="conta-google" class="btn grande conta-google">Continuar com Google</button>
+      <p id="conta-erro" class="sub erro" hidden></p>
+    </div>
+  </div>
+
   <main id="entrada" class="home">
     <!-- 1) sem perfil: criar ou recuperar -->
     <section id="sem-perfil" class="cartao" hidden>
@@ -22,6 +64,7 @@
       <h1 class="marca">Loge</h1>
       <span class="filete"></span>
       <p class="tag">Seu camarote particular.</p>
+      <p class="sub peq">Assista junto, de onde estiver: crie uma sala, mande o link e aperte o play.</p>
 
       <!-- passo 1: nome -->
       <div id="passo-nome">
@@ -45,11 +88,12 @@
 
         <div class="avatar-selector">
           <div class="avatar-tabs" role="tablist">
-            <button type="button" class="avatar-tab ativo" data-cat="historicas">Históricas</button>
-            <button type="button" class="avatar-tab" data-cat="cinema">Cinema</button>
-            <button type="button" class="avatar-tab" data-cat="monstros">Monstros</button>
+            <button type="button" class="avatar-tab ativo" data-cat="notionists">Notionists</button>
+            <button type="button" class="avatar-tab" data-cat="micah">Micah</button>
+            <button type="button" class="avatar-tab" data-cat="adventurer">Adventurer</button>
           </div>
           <div id="avatar-grid" class="avatar-grid"></div>
+          <button type="button" id="embaralhar" class="link">🎲 Embaralhar avatares</button>
         </div>
 
         <label class="foto-botao" style="margin-top:.6rem">
@@ -79,11 +123,12 @@
         </div>
         <div class="avatar-selector">
           <div class="avatar-tabs" role="tablist">
-            <button type="button" class="avatar-tab ativo" data-cat="historicas" data-ed="1">Históricas</button>
-            <button type="button" class="avatar-tab" data-cat="cinema" data-ed="1">Cinema</button>
-            <button type="button" class="avatar-tab" data-cat="monstros" data-ed="1">Monstros</button>
+            <button type="button" class="avatar-tab ativo" data-cat="notionists" data-ed="1">Notionists</button>
+            <button type="button" class="avatar-tab" data-cat="micah" data-ed="1">Micah</button>
+            <button type="button" class="avatar-tab" data-cat="adventurer" data-ed="1">Adventurer</button>
           </div>
           <div id="avatar-grid-ed" class="avatar-grid"></div>
+          <button type="button" id="embaralhar-ed" class="link">🎲 Embaralhar avatares</button>
         </div>
         <label class="foto-botao" style="margin-top:.5rem">
           <small>Ou enviar outra foto</small>
