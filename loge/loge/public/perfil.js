@@ -7,12 +7,48 @@ const FOTO_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const AVATAR_RE = /^\/avatars_loge\/avatars\/(historicas|cinema|monstros)\/foto_\d{2}\.png$/;
 // Avatares gerados pelo DiceBear (https://www.dicebear.com): a URL guarda estilo + seed,
 // então o mesmo avatar aparece em qualquer aparelho sem hospedar imagem nenhuma.
-export const ESTILOS_AVATAR = [
-  { id: "notionists", nome: "Notionists" },
-  { id: "micah", nome: "Micah" },
-  { id: "adventurer", nome: "Adventurer" },
+export const CATEGORIAS_AVATAR = [
+  { id: "pessoas", nome: "Pessoas", estilos: [
+    { id: "notionists", nome: "Notionists" },
+    { id: "notionists-neutral", nome: "Notionists neutro" },
+    { id: "micah", nome: "Micah" },
+    { id: "personas", nome: "Personas" },
+    { id: "lorelei", nome: "Lorelei" },
+    { id: "lorelei-neutral", nome: "Lorelei neutro" },
+    { id: "dylan", nome: "Dylan" },
+    { id: "miniavs", nome: "Miniavs" },
+  ] },
+  { id: "personagens", nome: "Personagens", estilos: [
+    { id: "adventurer", nome: "Adventurer" },
+    { id: "adventurer-neutral", nome: "Adventurer neutro" },
+    { id: "avataaars", nome: "Avataaars" },
+    { id: "avataaars-neutral", nome: "Avataaars neutro" },
+    { id: "open-peeps", nome: "Open Peeps" },
+    { id: "croodles", nome: "Croodles" },
+    { id: "croodles-neutral", nome: "Croodles neutro" },
+    { id: "big-smile", nome: "Big Smile" },
+    { id: "big-ears", nome: "Big Ears" },
+    { id: "big-ears-neutral", nome: "Big Ears neutro" },
+  ] },
+  { id: "robos", nome: "Robôs e divertidos", estilos: [
+    { id: "bottts", nome: "Bottts" },
+    { id: "bottts-neutral", nome: "Bottts neutro" },
+    { id: "fun-emoji", nome: "Fun Emoji" },
+    { id: "pixel-art", nome: "Pixel Art" },
+    { id: "pixel-art-neutral", nome: "Pixel Art neutro" },
+    { id: "thumbs", nome: "Thumbs" },
+  ] },
+  { id: "abstratos", nome: "Abstratos e iniciais", estilos: [
+    { id: "shapes", nome: "Shapes" },
+    { id: "rings", nome: "Rings" },
+    { id: "glass", nome: "Glass" },
+    { id: "identicon", nome: "Identicon" },
+    { id: "initials", nome: "Iniciais" },
+  ] },
 ];
-const DICEBEAR_RE = /^https:\/\/api\.dicebear\.com\/9\.x\/(notionists|micah|adventurer)\/svg\?seed=([A-Za-z0-9_-]{1,64})$/;
+export const ESTILOS_AVATAR = CATEGORIAS_AVATAR.flatMap((c) =>
+  c.estilos.map((e) => ({ ...e, categoria: c.id })));
+const DICEBEAR_RE = /^https:\/\/api\.dicebear\.com\/9\.x\/(notionists-neutral|adventurer-neutral|avataaars-neutral|pixel-art-neutral|croodles-neutral|big-ears-neutral|lorelei-neutral|bottts-neutral|notionists|adventurer|open-peeps|avataaars|big-smile|fun-emoji|pixel-art|identicon|personas|croodles|big-ears|initials|lorelei|miniavs|bottts|thumbs|shapes|micah|dylan|rings|glass)\/svg\?seed=([A-Za-z0-9_-]{1,64})$/;
 export const urlAvatar = (estilo, seed) =>
   `https://api.dicebear.com/9.x/${estilo}/svg?seed=${encodeURIComponent(seed)}`;
 export function dadosDoAvatar(foto) {
@@ -101,9 +137,10 @@ export function pintarDisco(disco, nome, foto) {
   disco.append(inicial);
 }
 
-// Opções do seletor: 12 seeds por estilo do DiceBear (o botão "Embaralhar" troca as seeds)
-const SEEDS = ["cine", "loge", "pipoca", "tela", "noite", "filme", "sofa", "luz", "cena", "palco", "vinil", "lua"];
+// Opções do seletor: 24 seeds por estilo do DiceBear (o botão "Embaralhar" troca as seeds)
+const SEEDS = ["cine", "loge", "pipoca", "tela", "noite", "filme", "sofa", "luz", "cena", "palco", "vinil", "lua",
+  "estrela", "maratona", "ingresso", "poltrona", "projetor", "roteiro", "elenco", "creditos", "estreia", "sessao", "trilha", "final"];
 export const avataresDoEstilo = (estilo, sufixo = "") =>
   SEEDS.map((s) => urlAvatar(estilo, sufixo ? `${s}-${sufixo}` : s));
 export const AVATARES = Object.fromEntries(ESTILOS_AVATAR.map((e) => [e.id, avataresDoEstilo(e.id)]));
-export const CATEGORIAS = ESTILOS_AVATAR;
+export const CATEGORIAS = CATEGORIAS_AVATAR;

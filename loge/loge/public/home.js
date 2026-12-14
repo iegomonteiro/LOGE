@@ -1,4 +1,4 @@
-import { lerPerfil, salvarPerfil, sairDoPerfil, novoPerfil, credenciais, codigoDe, perfilDoCodigo, pintarDisco, reduzirFoto, avataresDoEstilo, dadosDoAvatar, urlAvatar } from "/perfil.js";
+import { lerPerfil, salvarPerfil, sairDoPerfil, novoPerfil, credenciais, codigoDe, perfilDoCodigo, pintarDisco, reduzirFoto, avataresDoEstilo, dadosDoAvatar, urlAvatar, CATEGORIAS_AVATAR, ESTILOS_AVATAR } from "/perfil.js";
 import { iniciarConta } from "/auth.js";
 
 const $ = (id) => document.getElementById(id);
@@ -25,11 +25,14 @@ async function pedir(url, corpo) {
   return dados;
 }
 
-/* ---------- seletor de avatares ---------- */
-function montarGrid(gridEl, categoria, onSelect) {
+/* ---------- seletor de avatares ----------
+   29 estilos DiceBear em 4 categorias (Pessoas, Personagens, Robôs e
+   divertidos, Abstratos e iniciais), 24 opções por estilo. */
+const seletores = {}; // raiz -> { estilo, remontar }
+
+function montarGrid(gridEl, estilo, onSelect) {
   gridEl.textContent = "";
-  const lista = avataresDoEstilo(categoria, sufixoAvatar);
-  for (const src of lista) {
+  for (const src of avataresDoEstilo(estilo, sufixoAvatar)) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "avatar-opcao" + (fotoNova === src ? " selecionado" : "");
@@ -48,34 +51,68 @@ function montarGrid(gridEl, categoria, onSelect) {
   }
 }
 
-function setupTabs(tabsContainer, gridId, previewId, isEdit = false) {
+function setupSeletor(raizSel, gridId, previewId, isEdit = false, estiloInicial = null) {
+  const raiz = document.querySelector(raizSel);
+  const catsEl = raiz.querySelector(".avatar-cats");
+  const tabsEl = raiz.querySelector(".avatar-tabs");
   const grid = $(gridId);
   const preview = $(previewId);
-  const tabs = tabsContainer.querySelectorAll(".avatar-tab");
+  const contador = raiz.querySelector(".avatar-contador");
+  const totalEstilos = ESTILOS_AVATAR.length;
+  const porEstilo = avataresDoEstilo(ESTILOS_AVATAR[0].id).length;
+  if (contador) contador.textContent = `${totalEstilos} estilos · ${totalEstilos * porEstilo} opções`;
 
-  const ativar = (cat) => {
-    tabs.forEach((t) => t.classList.toggle("ativo", t.dataset.cat === cat));
-    montarGrid(grid, cat, (src) => {
+  const estado = seletores[raizSel] || (seletores[raizSel] = {});
+  estado.estilo = estiloInicial || estado.estilo || "notionists";
+
+  const ativarEstilo = (estilo) => {
+    estado.estilo = estilo;
+    tabsEl.querySelectorAll(".avatar-tab").forEach((t) => t.classList.toggle("ativo", t.dataset.estilo === estilo));
+    montarGrid(grid, estilo, (src) => {
       const nome = isEdit ? ($("ed-nome").value || "?") : ($("novo-nome").value || "+");
       pintarDisco(preview, nome, src);
     });
   };
 
-  tabs.forEach((tab) => {
-    tab.onclick = () => ativar(tab.dataset.cat);
-  });
+  const ativarCategoria = (catId) => {
+    catsEl.querySelectorAll(".avatar-cat").forEach((c) => c.classList.toggle("ativo", c.dataset.cat === catId));
+    const cat = CATEGORIAS_AVATAR.find((c) => c.id === catId);
+    tabsEl.textContent = "";
+    for (const e of cat.estilos) {
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.className = "avatar-tab";
+      tab.dataset.estilo = e.id;
+      tab.textContent = e.nome;
+      tab.onclick = () => ativarEstilo(e.id);
+      tabsEl.append(tab);
+    }
+    const atual = cat.estilos.some((e) => e.id === estado.estilo) ? estado.estilo : cat.estilos[0].id;
+    ativarEstilo(atual);
+  };
 
-  ativar("notionists");
+  catsEl.textContent = "";
+  for (const cat of CATEGORIAS_AVATAR) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "avatar-cat";
+    chip.dataset.cat = cat.id;
+    chip.textContent = cat.nome;
+    chip.onclick = () => ativarCategoria(cat.id);
+    catsEl.append(chip);
+  }
+
+  const catDoEstilo = ESTILOS_AVATAR.find((e) => e.id === estado.estilo)?.categoria || CATEGORIAS_AVATAR[0].id;
+  ativarCategoria(catDoEstilo);
+  estado.remontar = () => ativarEstilo(estado.estilo);
 }
 
-function embaralhar(tabsSel, gridId, previewId, isEdit) {
+function embaralhar(raizSel) {
   sufixoAvatar = Math.random().toString(36).slice(2, 8);
-  const ativa = document.querySelector(`${tabsSel} .avatar-tab.ativo`);
-  setupTabs(document.querySelector(tabsSel), gridId, previewId, isEdit);
-  if (ativa) document.querySelector(`${tabsSel} .avatar-tab[data-cat="${ativa.dataset.cat}"]`)?.click();
+  seletores[raizSel]?.remontar();
 }
-$("embaralhar").onclick = () => embaralhar("#passo-avatar .avatar-tabs", "avatar-grid", "novo-foto", false);
-$("embaralhar-ed").onclick = () => embaralhar("#bloco-editar .avatar-tabs", "avatar-grid-ed", "ed-foto", true);
+$("embaralhar").onclick = () => embaralhar("#passo-avatar");
+$("embaralhar-ed").onclick = () => embaralhar("#bloco-editar");
 
 async function escolherFoto(input, alvo, nome) {
   const f = input.files[0];
@@ -103,7 +140,7 @@ $("ir-avatar").onclick = () => {
   $("passo-avatar").hidden = false;
   if (!fotoNova) fotoNova = urlAvatar("notionists", nome);
   pintarDisco($("novo-foto"), nome, fotoNova);
-  setupTabs(document.querySelector("#passo-avatar .avatar-tabs"), "avatar-grid", "novo-foto");
+  setupSeletor("#passo-avatar", "avatar-grid", "novo-foto");
 };
 
 $("voltar-nome").onclick = () => {
@@ -179,9 +216,8 @@ $("editar-perfil").onclick = () => {
     fotoNova = perfil.foto;
     $("ed-nome").value = perfil.nome;
     pintarDisco($("ed-foto"), perfil.nome, perfil.foto);
-    setupTabs(document.querySelector("#bloco-editar .avatar-tabs"), "avatar-grid-ed", "ed-foto", true);
     const av = dadosDoAvatar(perfil.foto);
-    if (av) document.querySelector(`#bloco-editar .avatar-tab[data-cat="${av.estilo}"]`)?.click();
+    setupSeletor("#bloco-editar", "avatar-grid-ed", "ed-foto", true, av?.estilo || null);
   }
 };
 

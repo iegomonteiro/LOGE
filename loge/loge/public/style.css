@@ -1101,3 +1101,155 @@ input:focus { border-color: var(--gold-dim); }
   #conta-usuario strong { display: none; }
   .conta-cartao { padding: 1.6rem 1.2rem; }
 }
+
+
+/* ---------- telas grandes de PC (1440px em diante) ----------
+   Auditoria de design: em monitores grandes o conteúdo ficava pequeno e perdido
+   no meio da tela, a barra de conta colava nas bordas longe do conteúdo, a home
+   rolava à toa (barra fixa + entrada de 100dvh + rodapé) e, em ultrawide, o
+   quadro da sala esticava para proporção 2.39 com faixas pretas enormes dentro
+   da moldura e os controles jogados nas extremidades. As regras abaixo só
+   valem em telas grandes; celular e a lógica da sala ficam intactos. */
+@media (min-width: 1440px) {
+  /* brilhos de fundo acompanham a tela em vez de virarem uma mancha no centro */
+  body {
+    background:
+      radial-gradient(72vw 56vh at 50% -10%, rgba(255, 179, 71, .10), transparent 62%),
+      radial-gradient(52vw 48vh at 92% 112%, rgba(124, 92, 255, .08), transparent 60%),
+      var(--night);
+    background-attachment: fixed;
+  }
+  #entrada {
+    background: radial-gradient(64vw 62vh at 50% 40%, rgba(255, 179, 71, .11), transparent 65%);
+  }
+
+  /* barra de conta alinhada à coluna de conteúdo, não às bordas do monitor */
+  #conta-barra { padding-inline: max(2rem, calc((100vw - 72rem) / 2)); }
+
+  /* a home de entrada cabe na tela: desconta a barra de conta e o rodapé,
+     sem rolagem à toa nem rodapé escondido abaixo da dobra */
+  #entrada.home:has(> #sem-perfil:not([hidden])),
+  #entrada.home:has(> #rapida:not([hidden])) {
+    min-height: calc(100dvh - 8.5rem);
+    padding-block: 2rem;
+  }
+  body > footer { font-size: .8rem !important; opacity: .75 !important; }
+
+  /* sala: barra com respiro proporcional à tela */
+  #barra { padding-inline: clamp(1.5rem, 3.5vw, 4rem); }
+  #principal { padding: 1.75rem clamp(1.5rem, 2.5vw, 3rem); }
+  #lateral { margin: 1.75rem clamp(1.5rem, 2.5vw, 3rem) 1.75rem 0; }
+  details .painel { min-width: 13rem; }
+  details .painel select { width: 100%; }
+
+  /* crédito da sala: sai de cima do chat e vai para o canto inferior esquerdo,
+     na margem abaixo dos controles */
+  body > footer[style] { right: auto !important; left: clamp(1.5rem, 2.5vw, 3rem); bottom: .45rem; }
+}
+
+@media (min-width: 1600px) {
+  body { font-size: 16px; }
+
+  /* home: cartão e painel ganham presença em vez de flutuar pequenos no centro */
+  #entrada.home > #sem-perfil.cartao,
+  #entrada.home > #rapida.cartao { width: min(40rem, calc(100vw - 4rem)); }
+  #entrada.home > .painel-home { width: min(56rem, 100%); }
+  .painel-home .lista { grid-template-columns: 1fr 1fr; }
+
+  /* grade de avatares aproveita a largura: 6 por linha, menos rolagem interna */
+  #sem-perfil #passo-avatar .avatar-selector { width: min(34rem, 100%); }
+  #sem-perfil #passo-avatar .avatar-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    max-height: 340px;
+  }
+
+  .conta-cartao { width: min(26rem, 100%); }
+}
+
+@media (min-width: 1920px) {
+  /* sala: lateral mais larga e avatares maiores, chat com linhas confortáveis */
+  #sala { grid-template-columns: 1fr 400px; }
+  .disco { width: 64px; height: 64px; }
+  .avatar figcaption { max-width: 76px; font-size: .8rem; }
+  .msg { max-width: 82%; }
+  .robo-sonolento { width: clamp(96px, 21%, 200px); }
+}
+
+@media (min-width: 2200px) {
+  body { font-size: 17px; }
+  #entrada.home > #sem-perfil.cartao,
+  #entrada.home > #rapida.cartao { width: min(44rem, calc(100vw - 4rem)); }
+  #entrada.home > .painel-home { width: min(64rem, 100%); }
+  .reacao-gif { width: clamp(64px, 4vw, 96px); height: clamp(64px, 4vw, 96px); }
+}
+
+@media (min-width: 2560px) {
+  #sala { grid-template-columns: 1fr 440px; }
+}
+
+/* ultrawide: o palco para de esticar além do 16:9 e centraliza com os
+   controles alinhados a ele; o espaço que sobra vira margem de cinema,
+   não faixa preta dentro da moldura nem botão perdido na extremidade */
+@media (min-width: 2100px) {
+  #quadro, #controles {
+    width: 100%;
+    max-width: calc((100dvh - 12.5rem) * 16 / 9);
+    margin-inline: auto;
+  }
+}
+
+/* ---------- sistema visual aprovado + galeria de avatares ----------
+   Um raio para cartões (18px), um para botões/campos (12px), âmbar só nas
+   ações principais e na seleção, violeta só no brilho de fundo, sombras
+   discretas. A logo antiga (logo.svg) continua sendo a marca. */
+:root { --r-cartao: 18px; --r-controle: 12px; }
+
+#entrada > .cartao, .conta-cartao, .painel-home .bloco, .sala-fixa, .topo-home,
+#quadro, #lateral, details .painel, .gif-painel, .vol-pop, .avatar-grid {
+  border-radius: var(--r-cartao);
+}
+.btn, .btn.grande, input, select, .cinema-card, .gif-botao, .enviar, #form {
+  border-radius: var(--r-controle);
+}
+.btn.primario { box-shadow: 0 3px 12px rgba(255, 179, 71, .18); }
+.btn.primario:hover { box-shadow: 0 4px 16px rgba(255, 179, 71, .28); }
+.conta-cartao { box-shadow: 0 24px 60px rgba(0, 0, 0, .45); }
+#entrada > .cartao, .painel-home .bloco, .sala-fixa, .topo-home {
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .28);
+}
+/* âmbar reservado: reações e GIF voltam ao neutro, acendem só no hover */
+#reagir, .gif-botao { color: var(--ivory); border-color: var(--line); }
+#reagir:hover, .gif-botao:hover, .gif-botao[aria-expanded="true"] {
+  border-color: var(--gold-dim); background: rgba(255, 179, 71, .07); color: var(--ivory);
+}
+
+/* seletor de avatares: categorias + estilos + grade */
+.avatar-cats {
+  display: flex; gap: .35rem; justify-content: center; flex-wrap: wrap;
+}
+.avatar-cat {
+  padding: .45rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: 600 .82rem var(--sans);
+  cursor: pointer;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.avatar-cat:hover { border-color: var(--gold-dim); color: var(--ivory); }
+.avatar-cat.ativo {
+  border-color: var(--gold-dim);
+  background: rgba(255, 179, 71, .10);
+  color: var(--ivory);
+}
+.avatar-tabs { gap: .3rem; }
+.avatar-tab { padding: .35rem .65rem; font-size: .78rem; }
+.avatar-rodape {
+  display: flex; align-items: center; justify-content: space-between; gap: .8rem;
+}
+.avatar-contador { color: var(--muted); font-size: .75rem; letter-spacing: .02em; }
+#bloco-editar .avatar-cats, #bloco-editar .avatar-tabs { justify-content: flex-start; }
+@media (max-width: 480px) {
+  .avatar-cat { padding: .4rem .65rem; font-size: .78rem; }
+}

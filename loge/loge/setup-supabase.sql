@@ -6,7 +6,7 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   username text not null check (char_length(username) between 1 and 24),
   avatar_style text not null default 'notionists'
-    check (avatar_style in ('notionists', 'micah', 'adventurer')),
+    check (avatar_style in ('notionists', 'notionists-neutral', 'micah', 'personas', 'lorelei', 'lorelei-neutral', 'dylan', 'miniavs', 'adventurer', 'adventurer-neutral', 'avataaars', 'avataaars-neutral', 'open-peeps', 'croodles', 'croodles-neutral', 'big-smile', 'big-ears', 'big-ears-neutral', 'bottts', 'bottts-neutral', 'fun-emoji', 'pixel-art', 'pixel-art-neutral', 'thumbs', 'shapes', 'rings', 'glass', 'identicon', 'initials')),
   avatar_seed text not null default 'loge'
     check (avatar_seed ~ '^[A-Za-z0-9_-]{1,64}$'),
   created_at timestamptz not null default now()
@@ -78,3 +78,10 @@ drop trigger if exists ao_criar_conta on auth.users;
 create trigger ao_criar_conta
   after insert on auth.users
   for each row execute function public.criar_perfil();
+
+
+-- Galeria expandida (29 estilos): para bancos onde a tabela já existe com o
+-- check antigo de 3 estilos, rode este bloco uma vez para liberar os novos.
+alter table public.profiles drop constraint if exists profiles_avatar_style_check;
+alter table public.profiles add constraint profiles_avatar_style_check
+  check (avatar_style in ('notionists', 'notionists-neutral', 'micah', 'personas', 'lorelei', 'lorelei-neutral', 'dylan', 'miniavs', 'adventurer', 'adventurer-neutral', 'avataaars', 'avataaars-neutral', 'open-peeps', 'croodles', 'croodles-neutral', 'big-smile', 'big-ears', 'big-ears-neutral', 'bottts', 'bottts-neutral', 'fun-emoji', 'pixel-art', 'pixel-art-neutral', 'thumbs', 'shapes', 'rings', 'glass', 'identicon', 'initials'));

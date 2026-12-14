@@ -128,7 +128,7 @@ function donoOk(f, perfil) {
 }
 
 const AVATAR_RE = /^\/avatars_loge\/avatars\/(historicas|cinema|monstros)\/foto_\d{2}\.png$/;
-const DICEBEAR_RE = /^https:\/\/api\.dicebear\.com\/9\.x\/(notionists|micah|adventurer)\/svg\?seed=[A-Za-z0-9_-]{1,64}$/;
+const DICEBEAR_RE = /^https:\/\/api\.dicebear\.com\/9\.x\/(notionists-neutral|adventurer-neutral|avataaars-neutral|pixel-art-neutral|croodles-neutral|big-ears-neutral|lorelei-neutral|bottts-neutral|notionists|adventurer|open-peeps|avataaars|big-smile|fun-emoji|pixel-art|identicon|personas|croodles|big-ears|initials|lorelei|miniavs|bottts|thumbs|shapes|micah|dylan|rings|glass)\/svg\?seed=[A-Za-z0-9_-]{1,64}$/;
 const fotoValida = (f) => {
   if (typeof f !== "string") return null;
   if (AVATAR_RE.test(f) || DICEBEAR_RE.test(f)) return f;
