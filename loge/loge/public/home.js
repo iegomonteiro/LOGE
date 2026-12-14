@@ -7,14 +7,74 @@ const novoId = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) =
 let perfil = lerPerfil();
 let fotoNova = null;
 let sufixoAvatar = ""; // muda ao embaralhar: gera outra leva de seeds
+let salaAtual = null; // sala aberta na folha de ações
+
+/* ---------- app: abas inferiores + folhas ----------
+   Home como app de celular: Início, Salas e Perfil, cada tela curta;
+   criar/entrar/ações abrem em folha inferior (diálogo centrado no PC). */
+function irPara(aba) {
+  for (const nome of ["inicio", "salas", "perfil"]) {
+    $("tela-" + nome).hidden = nome !== aba;
+  }
+  document.querySelectorAll("#abas .aba").forEach((b) => {
+    const ativa = b.dataset.aba === aba;
+    b.classList.toggle("ativa", ativa);
+    if (ativa) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
+  window.scrollTo({ top: 0 });
+}
+document.querySelectorAll("#abas .aba").forEach((b) => { b.onclick = () => irPara(b.dataset.aba); });
+
+function abrirFolha(id) {
+  $("folha-fundo").hidden = false;
+  document.querySelectorAll("#folha-fundo .folha").forEach((f) => { f.hidden = f.id !== id; });
+  document.body.classList.add("folha-aberta");
+  $(id).querySelector("input:not([type=file])")?.focus({ preventScroll: true });
+}
+function fecharFolhas() {
+  $("folha-fundo").hidden = true;
+  document.querySelectorAll("#folha-fundo .folha").forEach((f) => { f.hidden = true; });
+  document.body.classList.remove("folha-aberta");
+}
+$("folha-fundo").addEventListener("click", (e) => { if (e.target === $("folha-fundo")) fecharFolhas(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") fecharFolhas(); });
+document.querySelectorAll("[data-fechar]").forEach((b) => { b.onclick = fecharFolhas; });
+
+let avisoTimer = null;
+function avisar(texto) {
+  const el = $("aviso-app");
+  el.textContent = texto;
+  el.hidden = false;
+  clearTimeout(avisoTimer);
+  avisoTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
 
 function mostrar(qual) {
   const comPerfil = qual === "com-perfil";
   $("sem-perfil").hidden = comPerfil;
   $("com-perfil").hidden = !comPerfil;
   $("minhas-salas").hidden = !comPerfil;
+  $("salas-sem-perfil").hidden = comPerfil;
+  $("salas-nova").hidden = !comPerfil;
+  $("inicio-visitante").hidden = comPerfil;
   $("nova-fixa").hidden = !comPerfil;
   $("criar-sem-perfil").hidden = comPerfil;
+  pintarIdentidade();
+}
+
+function pintarIdentidade() {
+  if (perfil) {
+    $("saudacao-foto").hidden = false;
+    pintarDisco($("saudacao-foto"), perfil.nome, perfil.foto);
+    $("saudacao-titulo").textContent = `Olá, ${perfil.nome}`;
+    $("saudacao-sub").textContent = "Pronto para a sessão de hoje?";
+    pintarDisco($("meu-foto"), perfil.nome, perfil.foto);
+    $("meu-nome").textContent = perfil.nome;
+  } else {
+    $("saudacao-foto").hidden = true;
+    $("saudacao-titulo").textContent = "Seu camarote particular";
+    $("saudacao-sub").textContent = "Crie uma sala, mande o link e aperte o play.";
+  }
 }
 
 function criarSalaRapida(senhaEl) {
@@ -32,7 +92,8 @@ async function pedir(url, corpo) {
 
 /* ---------- seletor de avatares ----------
    29 estilos DiceBear em 4 categorias (Pessoas, Personagens, Robôs e
-   divertidos, Abstratos e iniciais), 24 opções por estilo. */
+   divertidos, Abstratos e iniciais), 24 opções por estilo. Categorias e
+   estilos em rolagem horizontal, miniaturas pequenas e inteiras. */
 const seletores = {}; // raiz -> { estilo, remontar }
 
 function montarGrid(gridEl, estilo, onSelect) {
@@ -74,8 +135,9 @@ function setupSeletor(raizSel, gridId, previewId, isEdit = false, estiloInicial 
     estado.estilo = estilo;
     tabsEl.querySelectorAll(".avatar-tab").forEach((t) => t.classList.toggle("ativo", t.dataset.estilo === estilo));
     montarGrid(grid, estilo, (src) => {
-      const nome = isEdit ? ($("ed-nome").value || "?") : ($("novo-nome").value || "+");
+      const nome = isEdit ? perfil.nome : ($("novo-nome").value || "+");
       pintarDisco(preview, nome, src);
+      if (isEdit) aplicarFotoEditada(src); // reflete na hora em tudo
     });
   };
 
@@ -119,25 +181,11 @@ function embaralhar(raizSel) {
 $("embaralhar").onclick = () => embaralhar("#passo-avatar");
 $("embaralhar-ed").onclick = () => embaralhar("#bloco-editar");
 
-/* galeria recolhida atrás de "Trocar avatar": a home não despeja
-   categorias, estilos e grade de uma vez; monta na primeira abertura. */
-const galeriaMontada = {};
-function alternarGaleria(botaoId, galeriaId, montar) {
-  const galeria = $(galeriaId);
-  const abrir = galeria.hidden;
-  galeria.hidden = !abrir;
-  $(botaoId).setAttribute("aria-expanded", String(abrir));
-  if (abrir && !galeriaMontada[galeriaId]) { galeriaMontada[galeriaId] = true; montar(); }
-}
-function recolherGaleria(botaoId, galeriaId) {
-  $(galeriaId).hidden = true;
-  $(botaoId).setAttribute("aria-expanded", "false");
-}
-$("trocar-avatar").onclick = () =>
-  alternarGaleria("trocar-avatar", "galeria-novo", () => setupSeletor("#passo-avatar", "avatar-grid", "novo-foto"));
-$("trocar-avatar-ed").onclick = () =>
-  alternarGaleria("trocar-avatar-ed", "galeria-ed", () =>
-    setupSeletor("#bloco-editar", "avatar-grid-ed", "ed-foto", true, dadosDoAvatar(perfil?.foto)?.estilo || null));
+$("trocar-avatar").onclick = () => {
+  const galeria = $("galeria-novo");
+  galeria.hidden = !galeria.hidden;
+  $("trocar-avatar").setAttribute("aria-expanded", String(!galeria.hidden));
+};
 
 async function escolherFoto(input, alvo, nome) {
   const f = input.files[0];
@@ -153,7 +201,7 @@ async function escolherFoto(input, alvo, nome) {
   }
 }
 
-/* ---------- sem perfil (fluxo em 2 passos) ---------- */
+/* ---------- sem perfil (nome na aba Perfil, avatar em folha) ---------- */
 const erroPerfil = (t) => { $("erro-perfil").hidden = !t; $("erro-perfil").textContent = t || ""; };
 const erroAvatar = (t) => { $("erro-avatar").hidden = !t; $("erro-avatar").textContent = t || ""; };
 
@@ -161,17 +209,19 @@ $("ir-avatar").onclick = () => {
   const nome = $("novo-nome").value.trim();
   if (!nome) return erroPerfil("Digite seu nome.");
   erroPerfil("");
-  $("passo-nome").hidden = true;
-  $("passo-avatar").hidden = false;
+  erroAvatar("");
   if (!fotoNova) fotoNova = urlAvatar("notionists", nome);
   pintarDisco($("novo-foto"), nome, fotoNova);
-  recolherGaleria("trocar-avatar", "galeria-novo");
+  $("galeria-novo").hidden = false;
+  $("trocar-avatar").setAttribute("aria-expanded", "true");
+  abrirFolha("passo-avatar");
+  setupSeletor("#passo-avatar", "avatar-grid", "novo-foto");
 };
 
 $("voltar-nome").onclick = () => {
-  $("passo-avatar").hidden = true;
-  $("passo-nome").hidden = false;
+  fecharFolhas();
   erroAvatar("");
+  $("novo-nome").focus({ preventScroll: true });
 };
 
 $("novo-arquivo").addEventListener("change", async () => {
@@ -193,7 +243,10 @@ $("criar-perfil").onclick = () => {
     return erroAvatar("Seu navegador não deixou guardar o perfil (modo privado?).");
   }
   fotoNova = null;
+  fecharFolhas();
   abrirPainel();
+  irPara("inicio");
+  avisar("Perfil criado. Bem-vindo ao Loge!");
 };
 
 $("novo-nome").addEventListener("keydown", (e) => {
@@ -208,12 +261,33 @@ $("recuperar-ok").onclick = () => {
   perfil = p;
   salvarPerfil(perfil);
   abrirPainel();
-};
-$("so-rapida").onclick = () => {
-  $("cartao-rapida").scrollIntoView({ behavior: "smooth", block: "center" });
-  $("senha-sala").focus({ preventScroll: true });
+  irPara("inicio");
+  avisar("Perfil recuperado.");
 };
 $("mostrar-recuperar").onclick = () => { $("recuperar").hidden = !$("recuperar").hidden; };
+
+const irCriarPerfil = () => {
+  fecharFolhas();
+  irPara("perfil");
+  $("novo-nome").focus({ preventScroll: true });
+};
+$("inicio-criar-perfil").onclick = irCriarPerfil;
+$("salas-criar-perfil").onclick = irCriarPerfil;
+$("criar-ir-perfil").onclick = irCriarPerfil;
+$("conta-perfil").onclick = () => irPara("perfil");
+
+/* ---------- ações do Início (folhas) ---------- */
+const abrirCriarSala = () => {
+  $("nova-fixa").hidden = !perfil;
+  $("criar-sem-perfil").hidden = Boolean(perfil);
+  erroFixa("");
+  abrirFolha("folha-criar");
+};
+$("abrir-criar-sala").onclick = abrirCriarSala;
+$("salas-nova").onclick = abrirCriarSala;
+$("abrir-codigo").onclick = () => abrirFolha("folha-codigo");
+$("abrir-rapida").onclick = () => abrirFolha("folha-rapida");
+$("criar").onclick = () => criarSalaRapida($("senha-sala"));
 
 /* entrar com código ou link de sala */
 $("entrar-codigo-form").addEventListener("submit", (e) => {
@@ -231,56 +305,72 @@ function abrirPainel() {
   erroPerfil("");
   erroAvatar("");
   mostrar("com-perfil");
-  pintarDisco($("meu-foto"), perfil.nome, perfil.foto);
-  $("meu-nome").textContent = perfil.nome;
+  $("sair-perfil-txt").textContent = conta?.logado ? "Sair da conta" : "Sair deste perfil";
   carregarSalas();
 }
 
 $("sair-perfil").onclick = () => {
+  if (conta?.logado) {
+    if (!confirm("Sair da sua conta neste aparelho?")) return;
+    $("conta-sair").click(); // auth.js encerra a sessão do Supabase
+    $("sair-perfil-txt").textContent = "Sair deste perfil";
+    avisar("Você saiu da conta.");
+    return;
+  }
   if (!confirm("Sair deste perfil neste aparelho? Guarde seu código de recuperação antes, senão você perde o acesso às suas salas fixas.")) return;
   sairDoPerfil();
   perfil = null;
   fotoNova = null;
-  $("passo-nome").hidden = false;
-  $("passo-avatar").hidden = true;
   mostrar("sem-perfil");
+  irPara("inicio");
 };
 
-$("editar-perfil").onclick = () => {
-  $("bloco-codigo").hidden = true;
-  const abrir = $("bloco-editar").hidden;
-  $("bloco-editar").hidden = !abrir;
-  if (abrir) {
-    fotoNova = perfil.foto;
-    $("ed-nome").value = perfil.nome;
-    pintarDisco($("ed-foto"), perfil.nome, perfil.foto);
-    recolherGaleria("trocar-avatar-ed", "galeria-ed");
-    // se a galeria já foi montada antes, remonta no estilo do avatar atual
-    if (galeriaMontada["galeria-ed"]) {
-      setupSeletor("#bloco-editar", "avatar-grid-ed", "ed-foto", true, dadosDoAvatar(perfil.foto)?.estilo || null);
-    }
-  }
+/* trocar avatar: folha própria, escolha reflete na hora */
+$("trocar-avatar-ed").onclick = () => {
+  fotoNova = perfil.foto;
+  pintarDisco($("ed-foto"), perfil.nome, perfil.foto);
+  abrirFolha("bloco-editar");
+  setupSeletor("#bloco-editar", "avatar-grid-ed", "ed-foto", true, dadosDoAvatar(perfil.foto)?.estilo || null);
 };
+
+async function aplicarFotoEditada(foto) {
+  const av = dadosDoAvatar(foto);
+  perfil = { ...perfil, foto, avatarEstilo: av?.estilo || null, avatarSeed: av?.seed || null };
+  salvarPerfil(perfil);
+  pintarIdentidade();
+  pintarDisco($("ed-foto"), perfil.nome, perfil.foto);
+  if (conta?.logado && av) {
+    // Foto enviada do aparelho fica só local; avatar DiceBear vai para a conta.
+    const r = await conta.salvarPerfilRemoto({ avatar_style: av.estilo, avatar_seed: av.seed });
+    if (!r.ok && r.motivo !== "sem-conta") alert("Salvei neste aparelho, mas a conta recusou: " + r.motivo);
+  }
+}
 
 $("ed-arquivo").addEventListener("change", async () => {
-  const foto = await escolherFoto($("ed-arquivo"), $("ed-foto"), $("ed-nome").value);
+  const foto = await escolherFoto($("ed-arquivo"), $("ed-foto"), perfil.nome);
   if (foto) {
     fotoNova = foto;
     document.querySelectorAll("#avatar-grid-ed .avatar-opcao").forEach((b) => b.classList.remove("selecionado"));
+    aplicarFotoEditada(foto);
   }
 });
+
+/* editar nome: folha curta */
+$("editar-perfil").onclick = () => {
+  $("ed-nome").value = perfil.nome;
+  abrirFolha("folha-nome");
+};
 
 $("ed-salvar").onclick = async () => {
   const nome = $("ed-nome").value.trim();
   if (!nome) return;
-  const av = dadosDoAvatar(fotoNova);
-  perfil = { ...perfil, nome: nome.slice(0, 24), foto: fotoNova,
-             avatarEstilo: av?.estilo || null, avatarSeed: av?.seed || null };
+  const av = dadosDoAvatar(perfil.foto);
+  perfil = { ...perfil, nome: nome.slice(0, 24) };
   salvarPerfil(perfil);
-  $("bloco-editar").hidden = true;
-  abrirPainel();
-  if (conta.logado) {
-    // Foto enviada do aparelho fica só local; nome e avatar DiceBear vão para a conta.
+  pintarIdentidade();
+  fecharFolhas();
+  avisar("Nome salvo.");
+  if (conta?.logado) {
     const r = await conta.salvarPerfilRemoto({
       username: perfil.nome,
       ...(av ? { avatar_style: av.estilo, avatar_seed: av.seed } : {}),
@@ -288,19 +378,19 @@ $("ed-salvar").onclick = async () => {
     if (!r.ok && r.motivo !== "sem-conta") alert("Salvei neste aparelho, mas a conta recusou: " + r.motivo);
   }
 };
+$("ed-nome").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") $("ed-salvar").click();
+});
 
 $("ver-codigo").onclick = () => {
-  $("bloco-editar").hidden = true;
-  $("bloco-codigo").hidden = !$("bloco-codigo").hidden;
   $("codigo-txt").textContent = codigoDe(perfil);
+  abrirFolha("bloco-codigo");
 };
 $("copiar-codigo").onclick = async () => {
   try { await navigator.clipboard.writeText(codigoDe(perfil)); $("copiar-codigo").textContent = "Copiado!"; }
   catch { const r = document.createRange(); r.selectNodeContents($("codigo-txt")); getSelection().removeAllRanges(); getSelection().addRange(r); $("copiar-codigo").textContent = "Selecionado: copie"; }
   setTimeout(() => ($("copiar-codigo").textContent = "Copiar código"), 2500);
 };
-
-$("criar").onclick = () => criarSalaRapida($("senha-sala"));
 
 /* ---------- salas fixas ---------- */
 const slugDe = (t) =>
@@ -316,7 +406,10 @@ $("nova-fixa").addEventListener("submit", async (e) => {
   try {
     await pedir("/api/salas", { slug, nome: $("fx-nome").value, senha: $("fx-senha").value });
     $("nova-fixa").reset();
-    carregarSalas();
+    fecharFolhas();
+    await carregarSalas();
+    irPara("salas");
+    avisar("Sala criada.");
   } catch (err) { erroFixa(err.message); }
 });
 
@@ -326,10 +419,17 @@ async function carregarSalas() {
     const { salas } = await pedir("/api/minhas-salas", {});
     lista.textContent = "";
     if (!salas.length) {
+      const vazio = document.createElement("div");
+      vazio.className = "vazio";
       const p = document.createElement("p");
-      p.className = "sub peq";
       p.textContent = "Nenhuma sala fixa ainda.";
-      lista.append(p);
+      const b = document.createElement("button");
+      b.className = "btn primario grande";
+      b.type = "button";
+      b.textContent = "Criar minha primeira sala";
+      b.onclick = abrirCriarSala;
+      vazio.append(p, b);
+      lista.append(vazio);
     }
     for (const s of salas) lista.append(linhaDe(s));
   } catch (err) {
@@ -337,54 +437,67 @@ async function carregarSalas() {
   }
 }
 
-function botao(texto, fn, cls = "btn") {
-  const b = document.createElement("button");
-  b.className = cls;
-  b.type = "button";
-  b.textContent = texto;
-  b.onclick = fn;
-  return b;
-}
-
 function linhaDe(s) {
-  const url = `${location.origin}/sala/${s.slug}`;
   const li = document.createElement("div");
-  li.className = "sala-fixa";
+  li.className = "sala-linha";
 
-  const info = document.createElement("div");
-  info.className = "info";
+  const abrir = document.createElement("button");
+  abrir.className = "sala-abrir";
+  abrir.type = "button";
+  abrir.setAttribute("aria-label", `Ações de ${s.nome}`);
   const nome = document.createElement("strong");
   nome.textContent = s.nome + (s.comSenha ? "  🔒" : "");
-  const link = document.createElement("small");
-  link.textContent = url;
-  info.append(nome, link);
+  const dica = document.createElement("small");
+  dica.textContent = "Toque para copiar, editar ou excluir";
+  abrir.append(nome, dica);
+  abrir.onclick = () => abrirAcoesSala(s);
 
-  const acoes = document.createElement("div");
-  acoes.className = "acoes-fixa";
   const entrar = document.createElement("a");
   entrar.className = "btn primario";
   entrar.href = "/sala/" + s.slug;
   entrar.textContent = "Entrar";
-  const copiar = botao("Copiar link", async () => {
-    try { await navigator.clipboard.writeText(url); copiar.textContent = "Copiado!"; } catch { prompt("Copie o link:", url); }
-    setTimeout(() => (copiar.textContent = "Copiar link"), 2000);
-  });
-  const editar = botao("Editar", () => {
-    const novoNome = prompt("Nome da sala:", s.nome);
-    if (novoNome === null) return;
-    const corpo = { nome: novoNome };
-    const troca = prompt(s.comSenha ? "Nova senha (deixe vazio para REMOVER a senha, Cancelar para manter):" : "Senha (opcional, vazio = sem senha):", "");
-    if (troca !== null) corpo.senha = troca;
-    pedir(`/api/salas/${s.slug}/editar`, corpo).then(carregarSalas).catch((e) => alert(e.message));
-  });
-  const excluir = botao("Excluir", () => {
-    if (!confirm(`Excluir "${s.nome}"? O link deixa de funcionar e quem estiver dentro será desconectado.`)) return;
-    pedir(`/api/salas/${s.slug}/excluir`, {}).then(carregarSalas).catch((e) => alert(e.message));
-  });
-  acoes.append(entrar, copiar, editar, excluir);
-  li.append(info, acoes);
+
+  li.append(abrir, entrar);
   return li;
 }
+
+function abrirAcoesSala(s) {
+  salaAtual = s;
+  $("folha-sala-nome").textContent = s.nome + (s.comSenha ? "  🔒" : "");
+  $("folha-sala-link").textContent = `${location.origin}/sala/${s.slug}`;
+  $("folha-sala-entrar").href = "/sala/" + s.slug;
+  $("folha-sala-copiar").querySelector("strong").textContent = "Copiar link";
+  abrirFolha("folha-sala");
+}
+
+$("folha-sala-copiar").onclick = async () => {
+  if (!salaAtual) return;
+  const url = `${location.origin}/sala/${salaAtual.slug}`;
+  const rotulo = $("folha-sala-copiar").querySelector("strong");
+  try { await navigator.clipboard.writeText(url); rotulo.textContent = "Link copiado!"; }
+  catch { prompt("Copie o link:", url); }
+  setTimeout(() => (rotulo.textContent = "Copiar link"), 2000);
+};
+
+$("folha-sala-editar").onclick = () => {
+  if (!salaAtual) return;
+  const s = salaAtual;
+  fecharFolhas();
+  const novoNome = prompt("Nome da sala:", s.nome);
+  if (novoNome === null) return;
+  const corpo = { nome: novoNome };
+  const troca = prompt(s.comSenha ? "Nova senha (deixe vazio para REMOVER a senha, Cancelar para manter):" : "Senha (opcional, vazio = sem senha):", "");
+  if (troca !== null) corpo.senha = troca;
+  pedir(`/api/salas/${s.slug}/editar`, corpo).then(carregarSalas).catch((e) => alert(e.message));
+};
+
+$("folha-sala-excluir").onclick = () => {
+  if (!salaAtual) return;
+  const s = salaAtual;
+  if (!confirm(`Excluir "${s.nome}"? O link deixa de funcionar e quem estiver dentro será desconectado.`)) return;
+  fecharFolhas();
+  pedir(`/api/salas/${s.slug}/excluir`, {}).then(carregarSalas).catch((e) => alert(e.message));
+};
 
 /* ---------- conta (Supabase) ---------- */
 // Logar traz nome + avatar da nuvem para o perfil local, sem trocar o
@@ -401,3 +514,5 @@ const conta = iniciarConta({
 });
 
 if (perfil) abrirPainel(); else mostrar("sem-perfil");
+const abaInicial = location.hash.replace("#", "");
+if (["inicio", "salas", "perfil"].includes(abaInicial)) irPara(abaInicial);
