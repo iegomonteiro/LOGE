@@ -1340,3 +1340,7 @@ input:focus { border-color: var(--gold-dim); }
   border: 1px dashed var(--line); border-radius: 12px; transition: border-color .2s, background .2s;
 }
 .avatar-layout .foto-botao:hover { border-color: var(--gold); background: rgba(255, 179, 71, .04); }
+
+/* credito no rodape: dourado discreto, sem azul de link */
+footer a, footer a:visited { color: var(--gold, #d9a441); text-decoration: none; }
+footer a:hover { color: var(--amber, #ffb347); text-decoration: underline; }
