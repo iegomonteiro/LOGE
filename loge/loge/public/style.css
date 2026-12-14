@@ -1347,3 +1347,59 @@ footer a:hover { color: var(--amber, #ffb347); text-decoration: underline; }
 
 /* titulos na mesma fonte moderna do prototipo aprovado */
 h1, h2, h3, .marca-titulo, .acao-cartao h2 { font-family: 'Inter', system-ui, sans-serif; font-weight: 700; letter-spacing: -0.02em; }
+
+/* ---------- home simples e moderna ----------
+   Menos informação por tela: hero enxuto, uma ação principal em destaque,
+   secundárias compactas, galeria de avatar recolhida e listas enxutas.
+   Vale para celular e PC; no celular aperta mais. */
+.hero-home { gap: .35rem; margin-bottom: clamp(1.2rem, 3vh, 2rem); }
+.hero-home h1 { font-size: clamp(1.9rem, 4.5vw, 3rem); }
+.acao-cartao { gap: .45rem; padding: 1.3rem 1.25rem; }
+.acao-cartao h2 { font-size: 1.2rem; }
+.acao-sub { margin: 0; color: var(--muted); font-size: .88rem; font-weight: 300; }
+.painel-proto { padding: clamp(1.1rem, 2.5vw, 1.6rem); gap: .8rem; }
+.painel-proto .marca-titulo { font-size: 1.2rem; }
+.btn.discreto { background: transparent; border-color: transparent; color: var(--muted); }
+.btn.discreto:hover { color: var(--ivory); border-color: var(--line); }
+.avatar-layout { grid-template-columns: auto 1fr; gap: 1.2rem; align-items: center; }
+.avatar-layout .avatar-preview { justify-items: start; gap: .7rem; }
+.avatar-layout .disco.grande-disco { width: 84px; height: 84px; }
+.avatar-trocar { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.avatar-layout .foto-botao { width: auto; padding: .5rem .8rem; }
+#minhas-salas .lista { gap: .5rem; }
+.sala-fixa { padding: .75rem 1rem; gap: .45rem; }
+.acoes-fixa .btn { padding: .42rem .75rem; font-size: .85rem; }
+
+@media (max-width: 900px) {
+  #entrada.home-proto { padding: 1.1rem 1rem 2rem; }
+  /* direto à ação: título curto à esquerda, sem subtítulo */
+  .hero-home { text-align: left; justify-items: start; margin-bottom: 1rem; }
+  .hero-home h1 { font-size: 1.65rem; }
+  .hero-home p { display: none; }
+  .acoes-home { gap: .7rem; }
+  .acao-cartao { padding: 1.05rem 1rem; }
+  .acao-cartao h2 { font-size: 1.08rem; }
+  .acao-form { padding-top: .35rem; gap: .55rem; }
+  .acao-form input { padding: .7rem .85rem; }
+  .acao-form .btn.grande { padding: .72rem 1.2rem; font-size: .95rem; }
+  /* secundárias compactas: campo e botão na mesma linha */
+  .acao-cartao:not(.destaque) .acao-form { grid-template-columns: 1fr auto; align-items: stretch; }
+  .acao-cartao:not(.destaque) .acao-form .btn { width: auto; white-space: nowrap; }
+  .acao-cartao:not(.destaque) .acao-form .erro { grid-column: 1 / -1; }
+  .painel-proto { margin-top: .7rem; padding: 1.05rem 1rem; }
+  .passo-perfil { gap: .55rem; }
+  .passo-perfil input { flex: 1 1 10rem; }
+  .passo-perfil > .btn { flex: none; }
+  .avatar-layout { grid-template-columns: 1fr; gap: .9rem; }
+  .avatar-layout .avatar-preview { display: flex; align-items: center; gap: .9rem; }
+  .avatar-layout .disco.grande-disco { width: 68px; height: 68px; flex: none; }
+  .perfil-acoes .btn.grande { padding: .72rem 1.4rem; font-size: .95rem; }
+  #com-perfil .topo-home { gap: .45rem; }
+  #com-perfil .topo-home .disco { width: 44px; height: 44px; }
+  #com-perfil .topo-home .btn { padding: .45rem .7rem; font-size: .85rem; }
+  /* minhas salas: nome e ações, sem o link ocupando linha */
+  #minhas-salas .lista { grid-template-columns: 1fr; }
+  .sala-fixa .info small { display: none; }
+  #conta-barra { padding: .55rem .9rem; }
+  #conta-acoes .btn, #conta-usuario .btn { padding: .45rem .75rem; font-size: .85rem; }
+}

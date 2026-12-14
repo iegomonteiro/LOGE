@@ -119,6 +119,26 @@ function embaralhar(raizSel) {
 $("embaralhar").onclick = () => embaralhar("#passo-avatar");
 $("embaralhar-ed").onclick = () => embaralhar("#bloco-editar");
 
+/* galeria recolhida atrás de "Trocar avatar": a home não despeja
+   categorias, estilos e grade de uma vez; monta na primeira abertura. */
+const galeriaMontada = {};
+function alternarGaleria(botaoId, galeriaId, montar) {
+  const galeria = $(galeriaId);
+  const abrir = galeria.hidden;
+  galeria.hidden = !abrir;
+  $(botaoId).setAttribute("aria-expanded", String(abrir));
+  if (abrir && !galeriaMontada[galeriaId]) { galeriaMontada[galeriaId] = true; montar(); }
+}
+function recolherGaleria(botaoId, galeriaId) {
+  $(galeriaId).hidden = true;
+  $(botaoId).setAttribute("aria-expanded", "false");
+}
+$("trocar-avatar").onclick = () =>
+  alternarGaleria("trocar-avatar", "galeria-novo", () => setupSeletor("#passo-avatar", "avatar-grid", "novo-foto"));
+$("trocar-avatar-ed").onclick = () =>
+  alternarGaleria("trocar-avatar-ed", "galeria-ed", () =>
+    setupSeletor("#bloco-editar", "avatar-grid-ed", "ed-foto", true, dadosDoAvatar(perfil?.foto)?.estilo || null));
+
 async function escolherFoto(input, alvo, nome) {
   const f = input.files[0];
   input.value = "";
@@ -145,7 +165,7 @@ $("ir-avatar").onclick = () => {
   $("passo-avatar").hidden = false;
   if (!fotoNova) fotoNova = urlAvatar("notionists", nome);
   pintarDisco($("novo-foto"), nome, fotoNova);
-  setupSeletor("#passo-avatar", "avatar-grid", "novo-foto");
+  recolherGaleria("trocar-avatar", "galeria-novo");
 };
 
 $("voltar-nome").onclick = () => {
@@ -234,8 +254,11 @@ $("editar-perfil").onclick = () => {
     fotoNova = perfil.foto;
     $("ed-nome").value = perfil.nome;
     pintarDisco($("ed-foto"), perfil.nome, perfil.foto);
-    const av = dadosDoAvatar(perfil.foto);
-    setupSeletor("#bloco-editar", "avatar-grid-ed", "ed-foto", true, av?.estilo || null);
+    recolherGaleria("trocar-avatar-ed", "galeria-ed");
+    // se a galeria já foi montada antes, remonta no estilo do avatar atual
+    if (galeriaMontada["galeria-ed"]) {
+      setupSeletor("#bloco-editar", "avatar-grid-ed", "ed-foto", true, dadosDoAvatar(perfil.foto)?.estilo || null);
+    }
   }
 };
 
@@ -305,7 +328,7 @@ async function carregarSalas() {
     if (!salas.length) {
       const p = document.createElement("p");
       p.className = "sub peq";
-      p.textContent = "Você ainda não tem salas fixas. Crie a primeira no cartão \"Criar sala\" aqui em cima.";
+      p.textContent = "Nenhuma sala fixa ainda.";
       lista.append(p);
     }
     for (const s of salas) lista.append(linhaDe(s));
