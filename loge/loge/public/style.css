@@ -1748,3 +1748,44 @@ body.imersivo #barra, body.imersivo #lateral, body.imersivo #controles, body.ime
 #quadro.sair-visivel #imersivo { opacity: 1; pointer-events: auto; }
 #imersivo .btn.icone { min-width: 48px; min-height: 48px; justify-content: center; border-radius: 999px; }
 #imersivo-girar[aria-pressed="true"], #imersivo-mudo[aria-pressed="true"] { color: var(--amber); border-color: var(--amber); }
+
+/* ---------- correcao do imersivo girado (iPhone 13: 390x844) ----------
+   A media query antiga de celular forcava width/height !important no
+   pseudo-cheia e vencia as dimensoes trocadas do .girado: o palco ficava
+   390x844, rodava e encolhia no meio da tela. Aqui o girado manda:
+   largura = altura da tela (844), altura = largura da tela (390),
+   centralizado e rotacionado 90deg -> area util de 844x390 deitado. */
+#quadro.pseudo-cheia {
+  max-width: none !important;
+  margin: 0 !important;
+  flex: none !important;
+}
+#quadro.pseudo-cheia.girado {
+  position: fixed !important;
+  inset: auto !important;
+  top: 50% !important;
+  left: 50% !important;
+  width: 100vh !important;
+  width: 100dvh !important;
+  height: 100vw !important;
+  height: 100dvw !important;
+  max-width: none !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+  margin: 0 !important;
+  transform: translate(-50%, -50%) rotate(90deg) !important;
+  transform-origin: center center;
+}
+#quadro.pseudo-cheia #palco {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0;
+  min-height: 0;
+}
+#quadro.pseudo-cheia #palco video {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+}
