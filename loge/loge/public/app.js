@@ -1294,11 +1294,29 @@ quadro.addEventListener("click", (e) => {
   if (quadro.classList.contains("sair-visivel")) esconderSair(); else mostrarSair();
 });
 
-function sairCheia() {
+let girado = false; // palco rodado 90° por CSS (iPhone em retrato, vídeo paisagem)
+let naoReentrar = false; // saiu na mão em paisagem: não reentra sozinho até voltar ao retrato
+let volAntesMudo = null;
+
+const emImersivo = () => quadro.classList.contains("pseudo-cheia");
+const retrato = () => innerHeight >= innerWidth;
+function videoPaisagem() {
+  const v = filmeEl() || $("v-local");
+  return !v || !v.videoWidth || v.videoWidth >= v.videoHeight; // sem vídeo ainda: assume paisagem
+}
+function aplicarGiro() {
+  const ativo = emImersivo() && girado && retrato();
+  quadro.classList.toggle("girado", ativo);
+  $("imersivo-girar").setAttribute("aria-pressed", String(ativo));
+}
+
+function sairCheia(manual) {
+  if (manual && !retrato()) naoReentrar = true;
   if (cheiaNativa()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
-  quadro.classList.remove("pseudo-cheia");
-  document.body.classList.remove("trava");
+  quadro.classList.remove("pseudo-cheia", "girado");
+  document.body.classList.remove("trava", "imersivo");
   $("sair-cheia").hidden = true;
+  $("imersivo").hidden = true;
   esconderSair();
   restaurarControlesOriginais();
   try { screen.orientation?.unlock?.(); } catch {}
@@ -1306,13 +1324,22 @@ function sairCheia() {
 
 function cheiaFalsa() {
   quadro.classList.add("pseudo-cheia");
-  document.body.classList.add("trava");
+  document.body.classList.add("trava", "imersivo");
   $("sair-cheia").hidden = false;
+  $("imersivo").hidden = false;
+  // Em retrato com vídeo paisagem, já entra girado: virando o aparelho (mesmo com a
+  // rotação travada) o filme preenche a tela deitado, como um player de verdade.
+  girado = retrato() && videoPaisagem();
+  aplicarGiro();
+  mostrarSair();
   moverControlesParaQuadro();
 }
 
-$("tela-cheia").onclick = async () => {
-  if (cheiaNativa() || quadro.classList.contains("pseudo-cheia")) return sairCheia();
+async function alternarCheia() {
+  if (cheiaNativa() || quadro.classList.contains("pseudo-cheia")) return sairCheia(true);
+  // iPhone (Safari/Brave iOS) não tem fullscreen de elemento nem trava de orientação:
+  // o modo imersivo próprio é o caminho. Android/PC seguem no fullscreen nativo.
+  if (isIOS || (telaPequenaToque() && !(quadro.requestFullscreen || quadro.webkitRequestFullscreen))) return cheiaFalsa();
 
   const pedir = quadro.requestFullscreen || quadro.webkitRequestFullscreen;
   if (pedir) {
@@ -1329,9 +1356,41 @@ $("tela-cheia").onclick = async () => {
 
   // Não usamos o player nativo do iPhone: ele esconde os controles HTML sobre o vídeo.
   cheiaFalsa();
+}
+$("tela-cheia").onclick = alternarCheia;
+$("cheia-palco").onclick = alternarCheia;
+$("imersivo-girar").onclick = () => { girado = !girado; aplicarGiro(); mostrarSair(); };
+$("imersivo-mudo").onclick = () => {
+  const atual = volDe(FILME);
+  if (atual > 0) { volAntesMudo = atual; volumes.set(FILME, 0); }
+  else volumes.set(FILME, volAntesMudo || 1);
+  aplicarVolumeFilme();
+  $("imersivo-mudo").setAttribute("aria-pressed", String(volDe(FILME) === 0));
+  mostrarSair();
+};
+$("imersivo-pausa").onclick = () => {
+  if (modoArquivo) { const v = $("v-local"); if (v) (v.paused ? v.play().catch(() => {}) : v.pause()); }
+  else enviarCmd({ acao: estadoRemoto?.pausado ? "tocar" : "pausar" });
+  mostrarSair();
 };
 
-$("sair-cheia").onclick = sairCheia;
+// Virou o aparelho de verdade para paisagem assistindo: o palco preenche a tela sozinho.
+let eraRetrato = retrato();
+function aoGirarAparelho() {
+  const agoraRetrato = retrato();
+  if (agoraRetrato) naoReentrar = false;
+  if (emImersivo()) aplicarGiro();
+  else if (eraRetrato && !agoraRetrato && !naoReentrar && telaPequenaToque() &&
+           !$("sala").hidden && filmeEl() && videoPaisagem() &&
+           !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) {
+    cheiaFalsa(); // em paisagem entra sem girar: já preenche a tela
+  }
+  eraRetrato = agoraRetrato;
+}
+addEventListener("orientationchange", () => setTimeout(aoGirarAparelho, 60));
+addEventListener("resize", aoGirarAparelho);
+
+$("sair-cheia").onclick = () => sairCheia(true);
 document.addEventListener("fullscreenchange", () => {
   if (!document.fullscreenElement) sairCheia();
   else { moverControlesParaQuadro(); }
@@ -1415,6 +1474,8 @@ function tratarSync(from, d) {
     const v = $("v-local");
     if (!v) return;
     if (d.acao === "seek" && Number.isFinite(d.t)) v.currentTime = d.t;
+    if (d.acao === "pausar") v.pause();
+    if (d.acao === "tocar") v.play().catch(() => {});
     setTimeout(enviarEstado, 150);
   }
 }

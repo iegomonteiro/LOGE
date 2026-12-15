@@ -1704,3 +1704,47 @@ body.home-app .folha-avatar .avatar-opcao img {
     max-height: 340px;
   }
 }
+
+/* ---------- modo imersivo da sala (celular, iPhone em especial) ----------
+   Palco fixo na tela inteira, fundo preto, chat/controles escondidos.
+   Em retrato com vídeo paisagem, .girado roda o palco 90° por CSS: virando o
+   aparelho (mesmo com a rotação travada) o filme preenche a tela deitado. */
+#cheia-palco {
+  position: absolute; z-index: 6;
+  right: max(.6rem, env(safe-area-inset-right)); bottom: max(.6rem, env(safe-area-inset-bottom));
+  background: rgba(14, 15, 19, .72); backdrop-filter: blur(6px);
+  display: none; /* só no toque: no PC o botão dos controles já basta */
+}
+@media (pointer: coarse) { #cheia-palco { display: inline-flex; } }
+#quadro.pseudo-cheia #cheia-palco, #quadro:fullscreen #cheia-palco { display: none; }
+
+#quadro.pseudo-cheia {
+  width: 100vw; width: 100dvw;
+  height: 100vh; height: 100dvh;
+  background: #000;
+}
+#quadro.pseudo-cheia #palco { width: 100%; height: 100%; overflow: hidden; gap: 0; }
+#quadro.pseudo-cheia #palco video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+body.imersivo #barra, body.imersivo #lateral, body.imersivo #controles, body.imersivo > footer { display: none !important; }
+
+#quadro.pseudo-cheia.girado {
+  inset: auto;
+  top: 50%; left: 50%;
+  width: 100vh; width: 100dvh;
+  height: 100vw; height: 100dvw;
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+#imersivo {
+  position: absolute; z-index: 101;
+  left: 50%; transform: translateX(-50%);
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: flex; gap: .6rem; padding: .45rem;
+  border-radius: 999px;
+  background: rgba(14, 15, 19, .72); backdrop-filter: blur(8px);
+  opacity: 0; pointer-events: none; transition: opacity .2s;
+}
+#imersivo[hidden] { display: none; }
+#quadro.sair-visivel #imersivo { opacity: 1; pointer-events: auto; }
+#imersivo .btn.icone { min-width: 48px; min-height: 48px; justify-content: center; border-radius: 999px; }
+#imersivo-girar[aria-pressed="true"], #imersivo-mudo[aria-pressed="true"] { color: var(--amber); border-color: var(--amber); }
