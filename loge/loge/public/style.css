@@ -1789,3 +1789,88 @@ body.imersivo #barra, body.imersivo #lateral, body.imersivo #controles, body.ime
   min-height: 0;
   object-fit: contain;
 }
+
+/* ---------- Pacote 1: toque, safe-area e estados ----------
+   Correções diretas da vistoria, sem mudar a cara: alvos mínimos de 44px,
+   safe-area na home, grade de avatares sem estourar em 375px, modal de
+   conta com rolagem em paisagem/teclado e botão ocupado visível. */
+.btn:disabled, button:disabled { opacity: .6; cursor: wait; }
+.aviso { max-width: 100%; overflow-wrap: anywhere; }
+body.home-app .folha-fechar,
+.gif-fechar,
+.conta-fechar {
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px;
+  display: grid; place-items: center; padding: 0;
+}
+.conta-fechar { top: .35rem; right: .35rem; }
+.avatar-cat, .avatar-tab { min-height: 44px; display: inline-flex; align-items: center; }
+.gif-botao { min-width: 44px; height: 44px; }
+.enviar { width: 44px; height: 44px; }
+#filme-vol { min-width: 44px; min-height: 44px; justify-content: center; }
+body.home-app .conta-perfil { min-height: 44px; }
+body.home-app #conta-acoes .btn,
+body.home-app #conta-usuario .btn { min-height: 44px; }
+.link { min-height: 44px; display: inline-flex; align-items: center; }
+
+/* safe-area: topo e laterais da home (notch / aparelho deitado) */
+body.home-app #conta-barra {
+  padding-top: max(.7rem, env(safe-area-inset-top));
+}
+body.home-app #entrada.app {
+  padding-left: max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-left));
+  padding-right: max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-right));
+}
+body.home-app #abas {
+  padding-left: max(.8rem, env(safe-area-inset-left));
+  padding-right: max(.8rem, env(safe-area-inset-right));
+}
+body.home-app .folha {
+  padding-left: max(1.25rem, env(safe-area-inset-left));
+  padding-right: max(1.25rem, env(safe-area-inset-right));
+  max-height: calc(100dvh - max(1rem, env(safe-area-inset-top)));
+}
+@media (max-width: 899px) {
+  body.home-app #conta-barra {
+    padding-left: max(.9rem, env(safe-area-inset-left));
+    padding-right: max(.9rem, env(safe-area-inset-right));
+  }
+}
+
+/* grade de avatares: 4 colunas que encolhem em vez de estourar (375px) */
+body.home-app .folha-avatar .avatar-grid {
+  grid-template-columns: repeat(4, minmax(0, 72px));
+  grid-auto-rows: auto;
+  gap: 8px;
+  padding: 10px;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+body.home-app .folha-avatar .avatar-opcao {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  min-height: 44px;
+}
+@media (min-width: 900px) {
+  body.home-app .folha-avatar .avatar-grid {
+    grid-template-columns: repeat(6, minmax(0, 72px));
+  }
+}
+
+/* modal de conta: rola em paisagem/teclado em vez de cortar */
+#conta-modal {
+  overflow-y: auto;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+           max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+.conta-cartao {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 899px) {
+  body.home-app #conta-modal { padding: 0; }
+  body.home-app .conta-cartao {
+    max-height: calc(100dvh - max(.75rem, env(safe-area-inset-top)));
+  }
+}

@@ -77,6 +77,15 @@ function pintarIdentidade() {
   }
 }
 
+// Trava botão principal durante a ação: sem duplo toque, com estado de carregando.
+function travarBotao(b, texto) {
+  if (!b || b.disabled) return null;
+  const antes = b.textContent;
+  b.disabled = true;
+  b.setAttribute("aria-busy", "true");
+  if (texto) b.textContent = texto;
+  return () => { b.disabled = false; b.removeAttribute("aria-busy"); b.textContent = antes; };
+}
 function criarSalaRapida(senhaEl) {
   const id = novoId();
   if (senhaEl.value) sessionStorage.setItem("senha:" + id, senhaEl.value);
@@ -234,6 +243,7 @@ $("novo-arquivo").addEventListener("change", async () => {
 });
 
 $("criar-perfil").onclick = () => {
+  if ($("criar-perfil").disabled) return;
   const nome = $("novo-nome").value.trim();
   if (!nome) return erroAvatar("Digite seu nome.");
   if (!fotoNova) return erroAvatar("Escolha um avatar ou envie uma foto.");
@@ -257,7 +267,7 @@ $("recuperar-ok").onclick = () => {
   const nome = $("novo-nome").value.trim();
   if (!nome) return erroPerfil("Digite seu nome primeiro.");
   const p = perfilDoCodigo($("codigo-in").value, nome, fotoNova);
-  if (!p) return erroPerfil("Esse código não está certo. Confira se copiou inteiro.");
+  if (!p) return erroPerfil("Esse código não está certo: ele tem 48 letras/números, em grupos separados por hífen. Confira se copiou inteiro, sem faltar nem sobrar nada.");
   perfil = p;
   salvarPerfil(perfil);
   abrirPainel();
@@ -287,14 +297,22 @@ $("abrir-criar-sala").onclick = abrirCriarSala;
 $("salas-nova").onclick = abrirCriarSala;
 $("abrir-codigo").onclick = () => abrirFolha("folha-codigo");
 $("abrir-rapida").onclick = () => abrirFolha("folha-rapida");
-$("criar").onclick = () => criarSalaRapida($("senha-sala"));
+$("criar").onclick = () => { if (travarBotao($("criar"), "Abrindo…")) criarSalaRapida($("senha-sala")); };
 
 /* entrar com código ou link de sala */
 $("entrar-codigo-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const bruto = $("codigo-sala").value.trim();
-  const m = bruto.match(/\/sala\/([A-Za-z0-9-]+)/) || bruto.match(/^([A-Za-z0-9-]{4,64})$/);
   const erro = $("codigo-sala-erro");
+  // Código de perfil é secreto (48 hexadecimais): nunca pode virar endereço de sala.
+  const soHex = bruto.toLowerCase().replace(/[-\s]/g, "");
+  if (/^[a-f0-9]{32,}$/.test(soHex) && /^[a-f0-9\-\s]+$/i.test(bruto)) {
+    $("codigo-sala").value = "";
+    erro.hidden = false;
+    erro.textContent = "Isso parece seu código de perfil secreto — ele não é código de sala e não deve ir para o endereço. Para recuperar o perfil: Perfil → Já tenho um código de perfil.";
+    return;
+  }
+  const m = bruto.match(/\/sala\/([A-Za-z0-9-]+)/) || bruto.match(/^([A-Za-z0-9-]{4,64})$/);
   if (!m) { erro.hidden = false; erro.textContent = "Cole o código ou o link da sala."; return; }
   erro.hidden = true;
   location.href = "/sala/" + m[1];
@@ -364,6 +382,8 @@ $("editar-perfil").onclick = () => {
 $("ed-salvar").onclick = async () => {
   const nome = $("ed-nome").value.trim();
   if (!nome) return;
+  const destravar = travarBotao($("ed-salvar"), "Salvando…");
+  if (!destravar) return;
   const av = dadosDoAvatar(perfil.foto);
   perfil = { ...perfil, nome: nome.slice(0, 24) };
   salvarPerfil(perfil);
@@ -377,6 +397,7 @@ $("ed-salvar").onclick = async () => {
     });
     if (!r.ok && r.motivo !== "sem-conta") alert("Salvei neste aparelho, mas a conta recusou: " + r.motivo);
   }
+  destravar();
 };
 $("ed-nome").addEventListener("keydown", (e) => {
   if (e.key === "Enter") $("ed-salvar").click();
@@ -401,6 +422,8 @@ const erroFixa = (t) => { $("fx-erro").hidden = !t; $("fx-erro").textContent = t
 $("nova-fixa").addEventListener("submit", async (e) => {
   e.preventDefault();
   erroFixa("");
+  const destravar = travarBotao(e.target.querySelector("button.btn.primario"), "Criando…");
+  if (!destravar) return;
   let slug = slugDe($("fx-nome").value);
   if (slug.length < 4) slug = (slug + "-" + novoId()).replace(/^-/, "").slice(0, 40);
   try {
@@ -411,6 +434,7 @@ $("nova-fixa").addEventListener("submit", async (e) => {
     irPara("salas");
     avisar("Sala criada.");
   } catch (err) { erroFixa(err.message); }
+  finally { destravar(); }
 });
 
 async function carregarSalas() {
@@ -433,7 +457,19 @@ async function carregarSalas() {
     }
     for (const s of salas) lista.append(linhaDe(s));
   } catch (err) {
-    lista.textContent = err.message;
+    // Não apaga o que já estava na tela: mostra o erro com "tentar de novo".
+    lista.querySelector(".salas-erro")?.remove();
+    const caixa = document.createElement("div");
+    caixa.className = "vazio salas-erro";
+    const p = document.createElement("p");
+    p.textContent = "Não consegui carregar suas salas: " + err.message;
+    const b = document.createElement("button");
+    b.className = "btn primario grande";
+    b.type = "button";
+    b.textContent = "Tentar de novo";
+    b.onclick = () => { if (travarBotao(b, "Carregando…")) carregarSalas(); };
+    caixa.append(p, b);
+    lista.prepend(caixa);
   }
 }
 

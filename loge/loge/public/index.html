@@ -17,7 +17,7 @@
 <body class="home-app">
   <header id="conta-barra">
     <a class="conta-marca" href="/" aria-label="Loge, início"><img src="/logo.svg" alt="" width="30" height="30"><span>LOGE</span></a>
-    <div id="conta-acoes">
+    <div id="conta-acoes" hidden>
       <button id="conta-entrar" class="btn">Entrar</button>
       <button id="conta-criar" class="btn primario">Criar conta</button>
     </div>
@@ -53,8 +53,8 @@
         <button type="button" id="ir-entrar" class="link">Já tenho conta</button>
       </form>
 
-      <div class="conta-ou"><span>ou</span></div>
-      <button id="conta-google" class="btn grande conta-google">Continuar com Google</button>
+      <div class="conta-ou" id="conta-ou" hidden><span>ou</span></div>
+      <button id="conta-google" class="btn grande conta-google" hidden>Continuar com Google</button>
       <p id="conta-erro" class="sub erro" hidden></p>
     </div>
   </div>

@@ -8,6 +8,9 @@ import { pintarDisco, urlAvatar } from "/perfil.js";
 
 const $ = (id) => document.getElementById(id);
 export const contaConfigurada = Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY);
+// Provedor Google ainda não ativado no Supabase: botão escondido para não gerar erro cru.
+// Ao ativar (Authentication → Providers → Google), mude para true.
+const GOOGLE_CONFIGURADO = false;
 
 function traduzErro(msg = "") {
   if (/invalid login credentials/i.test(msg)) return "E-mail ou senha incorretos.";
@@ -27,6 +30,15 @@ export function iniciarConta({ aoLogar, aoSair } = {}) {
   let supabase = null;
   let usuario = null;
   let perfilRemoto = null;
+  $("conta-google").hidden = !GOOGLE_CONFIGURADO;
+  $("conta-ou").hidden = !GOOGLE_CONFIGURADO;
+  // Sem sessão guardada neste aparelho, não há o que esperar: mostra Entrar/Criar já.
+  // Com sessão guardada, espera o Supabase confirmar para não piscar "Entrar" para quem está logado.
+  const temSessaoGuardada = (() => {
+    try { return Object.keys(localStorage).some((k) => /^sb-.*-auth-token$/.test(k)); } catch { return false; }
+  })();
+  if (!contaConfigurada || !temSessaoGuardada) $("conta-acoes").hidden = false;
+  else setTimeout(() => { if (!usuario) pintarBarra(); }, 6000); // CDN travou: não deixa a barra vazia para sempre
 
   const abrirModal = (modo) => {
     modal.hidden = false;
@@ -91,17 +103,28 @@ export function iniciarConta({ aoLogar, aoSair } = {}) {
 
   if (contaConfigurada) garantirCliente().catch(() => pintarBarra());
   else pintarBarra();
+  const travarForm = (form, texto) => {
+    const b = form.querySelector("button.btn.primario");
+    if (!b || b.disabled) return null;
+    const antes = b.textContent;
+    b.disabled = true; b.setAttribute("aria-busy", "true"); b.textContent = texto;
+    return () => { b.disabled = false; b.removeAttribute("aria-busy"); b.textContent = antes; };
+  };
 
   $("form-entrar").addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!contaConfigurada) return abrirModal("entrar");
     erro("");
-    const sb = await garantirCliente();
-    const { error } = await sb.auth.signInWithPassword({
-      email: $("entrar-email").value.trim(), password: $("entrar-senha").value,
-    });
-    if (error) return erro(traduzErro(error.message));
-    fecharModal();
+    const destravar = travarForm(e.target, "Entrando…");
+    if (!destravar) return;
+    try {
+      const sb = await garantirCliente();
+      const { error } = await sb.auth.signInWithPassword({
+        email: $("entrar-email").value.trim(), password: $("entrar-senha").value,
+      });
+      if (error) return erro(traduzErro(error.message));
+      fecharModal();
+    } finally { destravar(); }
   });
 
   $("form-criar").addEventListener("submit", async (e) => {
@@ -110,20 +133,25 @@ export function iniciarConta({ aoLogar, aoSair } = {}) {
     erro("");
     const nome = $("criar-nome").value.trim().slice(0, 24);
     if (!nome) return erro("Escolha um nome de usuário.");
-    const sb = await garantirCliente();
-    const { data, error } = await sb.auth.signUp({
-      email: $("criar-email").value.trim(),
-      password: $("criar-senha").value,
-      options: { data: { username: nome } },
-    });
-    if (error) return erro(traduzErro(error.message));
-    if (!data.session) aviso("Conta criada! Confirme pelo link no seu e-mail e depois entre.");
-    else fecharModal();
+    const destravar = travarForm(e.target, "Criando…");
+    if (!destravar) return;
+    try {
+      const sb = await garantirCliente();
+      const { data, error } = await sb.auth.signUp({
+        email: $("criar-email").value.trim(),
+        password: $("criar-senha").value,
+        options: { data: { username: nome } },
+      });
+      if (error) return erro(traduzErro(error.message));
+      if (!data.session) aviso("Conta criada! Confirme pelo link no seu e-mail e depois entre.");
+      else fecharModal();
+    } finally { destravar(); }
   });
 
   // Login com Google: pronto no código; só funciona depois de ativar o
   // provedor Google no painel do Supabase (Authentication → Providers).
   $("conta-google").onclick = async () => {
+    if (!GOOGLE_CONFIGURADO) return;
     if (!contaConfigurada) return abrirModal("entrar");
     const sb = await garantirCliente();
     const { error } = await sb.auth.signInWithOAuth({

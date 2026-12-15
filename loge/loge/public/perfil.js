@@ -89,7 +89,11 @@ export const credenciais = (p) => ({ id: p.id, token: p.token });
 export const codigoDe = (p) => (p.id + p.token).match(/.{1,6}/g).join("-");
 
 export function perfilDoCodigo(texto, nome, foto) {
-  const h = String(texto).toLowerCase().replace(/[^a-f0-9]/g, "");
+  const bruto = String(texto).trim().toLowerCase();
+  // Só o formato do código: 48 hexadecimais, com ou sem hífens/espaços entre os grupos.
+  // Qualquer outro caractere invalida — nada de "recuperar" com código colado errado.
+  if (!/^[a-f0-9]+(?:[-\s][a-f0-9]+)*$/.test(bruto)) return null;
+  const h = bruto.replace(/[-\s]/g, "");
   if (h.length !== 48) return null;
   return { id: h.slice(0, 16), token: h.slice(16), nome: nome.trim().slice(0, 24), foto: foto || null };
 }
