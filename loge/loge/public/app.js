@@ -449,25 +449,48 @@ function escolherCodec(pc, sender) {
   tr.setCodecPreferences([...pref, ...caps.filter((c) => c.mimeType !== mime)]);
 }
 
-// Alvo: 1080p a 30 fps (filme), fps protegido de verdade (fps-protegido-v2).
-// Teste real 20/12: no notebook fraco o fps era dropado porque a reação era
-// lenta (estatística a cada 2s + 2 leituras por degrau), o bitrate ficava em
-// 8 Mbps em todos os degraus e a prioridade padrão era "balanced". Agora:
-// leitura a cada 1s, fps medido pelos quadros codificados, descida imediata
-// em queda forte, teto de bitrate por degrau e subida conservadora com
-// histerese (se recair logo após subir, espera o dobro para tentar de novo).
+// Qualidade TRAVADA no melhor degrau que o aparelho aguenta (qualidade-travada-v3).
+// Teste real 20/12 (notebook fraco, streaming na guia do Brave, iPhones
+// assistindo): a adaptação contínua oscilava e entregava imagem ruim E fps
+// ruim ao mesmo tempo. Agora é calibração + trava, sem subida automática:
+// 1) começa no alvo 1080p e desce degraus depressa enquanto o fps real
+//    estiver abaixo do alvo; 2) ao ficar estável por 4 leituras seguidas,
+//    TRAVA ali pelo resto da transmissão; 3) travado, só desce um degrau se
+//    o fps desabar de forma grave e sustentada (ex.: entrou outro
+//    espectador = outra codificação no notebook), e recalibra/trava de novo.
+// Nunca sobe sozinho: subir era o que fazia oscilar e dropar.
+// Bitrate generoso em todos os degraus: o custo de CPU está na resolução/fps
+// codificados, não no bitrate — 864p24/720p24 com bitrate folgado entrega
+// imagem bem melhor pelo mesmo fps do que degrau baixo com bitrate apertado.
+// [qualidade-travada:inicio]
 let nivelAdaptacao = 0;
 const DEGRAUS = [
-  { nome: "1080p30", escala: 1, fpsMax: 30, mbps: 6 },
-  { nome: "1080p24", escala: 1, fpsMax: 24, mbps: 5 },
-  { nome: "864p24", escala: 1.25, fpsMax: 24, mbps: 3.5 },
-  { nome: "720p24", escala: 1.5, fpsMax: 24, mbps: 2.5 },
-  { nome: "540p24", escala: 2, fpsMax: 24, mbps: 1.6 }, // piso de emergência: fps estável antes de slideshow
+  { nome: "1080p30", escala: 1, fpsMax: 30, mbps: 8 },
+  { nome: "1080p24", escala: 1, fpsMax: 24, mbps: 7 },
+  { nome: "864p24", escala: 1.25, fpsMax: 24, mbps: 5.5 },
+  { nome: "720p24", escala: 1.5, fpsMax: 24, mbps: 4.5 },
+  { nome: "540p24", escala: 2, fpsMax: 24, mbps: 2.5 }, // piso de emergência: fps estável antes de slideshow
 ];
-// Cada espectador é uma codificação separada no notebook (mesh): com 2+
-// assistindo, trabalha um degrau abaixo para o fps não pagar a conta.
-function nivelEfetivo() {
-  return Math.min(DEGRAUS.length - 1, nivelAdaptacao + (peers.size > 1 ? 1 : 0));
+// fase: "calibrando" (descendo até estabilizar) | "travado" | "manual" (degrau escolhido à mão)
+const adaptacao = { fase: "calibrando", estaveis: 0, ruins: 0, graves: 0, desde: 0 };
+function nivelEfetivo() { return nivelAdaptacao; } // sem desconto por espectador: quem manda é o fps medido
+function degrauManual() {
+  const v = $("trava")?.value;
+  return v && v !== "auto" ? Math.min(DEGRAUS.length - 1, Math.max(0, Number(v) || 0)) : null;
+}
+function reiniciarQualidade({ doTopo = true } = {}) {
+  const manual = degrauManual();
+  if (manual != null) { nivelAdaptacao = manual; adaptacao.fase = "manual"; }
+  else { if (doTopo) nivelAdaptacao = 0; adaptacao.fase = "calibrando"; }
+  adaptacao.estaveis = adaptacao.ruins = adaptacao.graves = 0;
+  adaptacao.desde = Date.now();
+  peers.forEach(aplicarQualidade);
+}
+function textoTrava() {
+  const nome = DEGRAUS[nivelAdaptacao].nome;
+  if (adaptacao.fase === "manual") return `qualidade travada em ${nome} (manual)`;
+  if (adaptacao.fase === "travado") return `qualidade travada em ${nome}`;
+  return `calibrando qualidade… (${nome})`;
 }
 async function aplicarQualidade(peer) {
   const degrau = DEGRAUS[nivelEfetivo()];
@@ -487,50 +510,60 @@ async function aplicarQualidade(peer) {
     params.encodings[0].scaleResolutionDownBy = degrau.escala;
     params.encodings[0].priority = "high";
     params.encodings[0].networkPriority = "high";
-    // Padrão é proteger o fps; só "Nitidez" pede manter resolução.
-    params.degradationPreference = dica === "detail" ? "maintain-resolution" : "maintain-framerate";
+    // A trava é nossa (degrau fixo medido pelo fps). "maintain-framerate"
+    // deixava o navegador derrubar a resolução por dentro, sem avisar —
+    // imagem feia com o indicador dizendo 1080p. Só "Nitidez" mantém resolução.
+    params.degradationPreference = dica === "detail" ? "maintain-resolution" : "disabled";
     try { await s.setParameters(params); } catch (e) { console.warn("setParameters:", e); }
   }
 }
-const adaptacao = { ruins: 0, boas: 0, esperaSubida: 20, ultimaSubida: 0, inicio: 0 };
-function descerAdaptacao(degraus) {
-  if (nivelAdaptacao >= DEGRAUS.length - 1) return;
-  // Recaída logo depois de subir: dobra a espera da próxima subida (histerese).
-  if (adaptacao.ultimaSubida && Date.now() - adaptacao.ultimaSubida < 30_000)
-    adaptacao.esperaSubida = Math.min(80, adaptacao.esperaSubida * 2);
+function travarQualidade() {
+  adaptacao.fase = "travado";
+  adaptacao.estaveis = adaptacao.ruins = adaptacao.graves = 0;
+}
+function descerDegrau(degraus = 1) {
+  if (nivelAdaptacao >= DEGRAUS.length - 1) return travarQualidade(); // piso: trava onde está
   nivelAdaptacao = Math.min(DEGRAUS.length - 1, nivelAdaptacao + degraus);
-  adaptacao.ruins = 0; adaptacao.boas = 0;
+  adaptacao.fase = "calibrando";
+  adaptacao.estaveis = adaptacao.ruins = adaptacao.graves = 0;
+  adaptacao.desde = Date.now(); // rampa do codificador no degrau novo
   peers.forEach(aplicarQualidade);
 }
 function ajustarAdaptacao(relatorio, fpsReal) {
-  if (Date.now() - adaptacao.inicio < 2500) return; // rampa inicial do codificador
+  if (adaptacao.fase === "manual") return; // degrau escolhido à mão: não mexe
   const fps = fpsReal || relatorio.framesPerSecond || 0;
-  if (!fps) return;
-  const limitado = ["cpu", "bandwidth"].includes(relatorio.qualityLimitationReason);
-  const fpsAlvo = Math.min(Number($("fps").value), DEGRAUS[nivelEfetivo()].fpsMax);
-  const grave = fps < fpsAlvo * 0.55 || (relatorio.qualityLimitationReason === "cpu" && fps < fpsAlvo * 0.75);
-  const ruim = limitado || fps < fpsAlvo * 0.85;
-  if (grave) return descerAdaptacao(fps < fpsAlvo * 0.4 ? 2 : 1); // queda forte: desce já, sem esperar
-  if (ruim) {
-    adaptacao.boas = 0;
-    if (++adaptacao.ruins >= 2) descerAdaptacao(1); // ~2s de leitura ruim (1s por leitura)
+  if (!fps) return; // pausado/cena parada não é queda de fps
+  if (Date.now() - adaptacao.desde < 1500) return; // rampa após início/troca de degrau
+  const fpsAlvo = Math.min(Number($("fps").value), DEGRAUS[nivelAdaptacao].fpsMax);
+  const razao = fps / fpsAlvo;
+  if (adaptacao.fase === "calibrando") {
+    if (razao >= 0.85) { // estável neste degrau
+      adaptacao.ruins = 0;
+      if (++adaptacao.estaveis >= 4) travarQualidade(); // 4s estáveis: trava aqui
+      return;
+    }
+    adaptacao.estaveis = 0;
+    if (razao < 0.45) return descerDegrau(2); // desabando: pula um degrau
+    if (razao < 0.75) return descerDegrau(1); // abaixo do alvo: desce já
+    if (++adaptacao.ruins >= 2) descerDegrau(1); // perto, mas não estabiliza (ex.: filme 24 num degrau de 30)
     return;
   }
-  adaptacao.ruins = 0;
-  if (!limitado && fps >= fpsAlvo * 0.95 && nivelAdaptacao > 0) {
-    if (++adaptacao.boas >= adaptacao.esperaSubida) { // subida só com folga longa e comprovada
-      nivelAdaptacao--; adaptacao.boas = 0; adaptacao.ultimaSubida = Date.now();
-      peers.forEach(aplicarQualidade);
-    }
-  } else adaptacao.boas = 0;
+  // Travado: nunca sobe. Só desaba grave e sustentada desce um degrau e recalibra.
+  if (razao < 0.4) { if (++adaptacao.graves >= 2) descerDegrau(1); }
+  else if (razao < 0.6) { if (++adaptacao.graves >= 4) descerDegrau(1); }
+  else adaptacao.graves = 0;
 }
+// [qualidade-travada:fim]
 
 for (const id of ["bitrate", "fps", "dica"]) {
   $(id).onchange = () => {
     locais.tela?.getVideoTracks().forEach((t) => (t.contentHint = $("dica").value));
-    peers.forEach(aplicarQualidade);
+    // Troca manual destrava e recalibra no degrau atual (sem voltar ao topo
+    // e sem oscilar); no manual, só reaplica com o novo ajuste.
+    reiniciarQualidade({ doTopo: false });
   };
 }
+$("trava").onchange = () => reiniciarQualidade({ doTopo: true }); // auto recalibra do topo; manual trava no escolhido
 
 /* ---------- tela ---------- */
 $("tela").onclick = async () => {
@@ -572,8 +605,7 @@ $("tela").onclick = async () => {
 
 function transmitir(stream) {
   locais.tela = stream;
-  nivelAdaptacao = 0;
-  Object.assign(adaptacao, { ruins: 0, boas: 0, esperaSubida: 20, ultimaSubida: 0, inicio: Date.now() });
+  reiniciarQualidade({ doTopo: true }); // calibra e trava no melhor degrau desta transmissão
   atualizarEstadoTransmissao();
   stream.getVideoTracks()[0]?.addEventListener("ended", pararTransmissao);
   peers.forEach((p) => adicionarStream(p, "tela"));
@@ -582,7 +614,7 @@ function transmitir(stream) {
 }
 
 function pararTransmissao({ manterPalco = false } = {}) {
-  if (!manterPalco) { nivelAdaptacao = 0; adaptacao.ruins = 0; adaptacao.boas = 0; adaptacao.esperaSubida = 20; }
+  if (!manterPalco) reiniciarQualidade({ doTopo: true });
   const tinhaTela = !!locais.tela;
   if (locais.tela) removerStream("tela");
   const v = $("v-local");
@@ -1643,11 +1675,9 @@ setInterval(async () => {
           const mbps = ((r.bytesSent - ant.bytes) * 8) / seg / 1e6;
           const fpsReal = r.framesEncoded != null && ant.frames != null
             ? (r.framesEncoded - ant.frames) / seg : r.framesPerSecond || 0;
-          const degrau = DEGRAUS[nivelEfetivo()];
           $("stats").textContent =
             `${r.frameWidth}x${r.frameHeight} · ${Math.round(fpsReal)} fps · ` +
-            `${mbps.toFixed(1)} Mbps · degrau ${degrau.nome}` +
-            (nivelEfetivo() ? " (adaptado p/ não travar)" : "");
+            `${mbps.toFixed(1)} Mbps · ${textoTrava()}`;
           ajustarAdaptacao(r, fpsReal);
         }
         anterior[id] = { bytes: r.bytesSent, t: r.timestamp, frames: r.framesEncoded };

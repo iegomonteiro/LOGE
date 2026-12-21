@@ -190,11 +190,19 @@
               </select>
               <select id="bitrate" title="Bitrate máximo">
                 <option value="4">4 Mbps</option>
-                <option value="6" selected>6 Mbps (fps protegido)</option>
-                <option value="8">8 Mbps</option>
+                <option value="6">6 Mbps</option>
+                <option value="8" selected>8 Mbps (recomendado)</option>
                 <option value="15">15 Mbps</option>
                 <option value="25">25 Mbps</option>
                 <option value="40">40 Mbps</option>
+              </select>
+              <select id="trava" title="Qualidade travada: automática calibra e trava no melhor degrau que o aparelho aguenta">
+                <option value="auto" selected>Qualidade: automática (trava no melhor)</option>
+                <option value="0">Travar em 1080p30</option>
+                <option value="1">Travar em 1080p24</option>
+                <option value="2">Travar em 864p24</option>
+                <option value="3">Travar em 720p24</option>
+                <option value="4">Travar em 540p24</option>
               </select>
               <select id="codec" title="Codec (vale na próxima transmissão)">
                 <option value="auto">Codec: auto</option>
