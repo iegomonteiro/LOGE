@@ -190,7 +190,8 @@
               </select>
               <select id="bitrate" title="Bitrate máximo">
                 <option value="4">4 Mbps</option>
-                <option value="8" selected>8 Mbps</option>
+                <option value="6" selected>6 Mbps (fps protegido)</option>
+                <option value="8">8 Mbps</option>
                 <option value="15">15 Mbps</option>
                 <option value="25">25 Mbps</option>
                 <option value="40">40 Mbps</option>
@@ -204,13 +205,13 @@
               </select>
               <select id="dica" title="Prioridade">
                 <option value="detail">Nitidez</option>
-                <option value="balanced" selected>Equilíbrio (1080p sem travar)</option>
-                <option value="motion">Movimento</option>
+                <option value="balanced">Equilíbrio</option>
+                <option value="motion" selected>Movimento (fps protegido)</option>
               </select>
             </div>
           </details>
-          <span id="stats"></span>
         </div>
+        <span id="stats"></span>
 
         <div id="remoto" class="grupo" hidden>
           <input id="rc-seek" type="range" min="0" max="1000" value="0" hidden>

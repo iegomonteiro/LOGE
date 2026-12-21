@@ -374,6 +374,7 @@ function criarPeer(id) {
 
   if (locais.tela) adicionarStream(peer, "tela");
   if (locais.voz) adicionarStream(peer, "voz");
+  if (locais.tela) peers.forEach(aplicarQualidade); // novo espectador = nova codificação: reaplica o degrau
   return peer;
 }
 
@@ -407,6 +408,7 @@ function removerPeer(id) {
     if (el.tagName === "VIDEO" || el.tagName === "AUDIO") devolverPlayer(el); else el.remove();
   });
   medidores.get(id)?.(); medidores.delete(id);
+  if (locais.tela) peers.forEach(aplicarQualidade);
   vozEstado.delete(id);
   volumes.delete(id);
   if (volAberto === id) fecharVolume();
@@ -447,21 +449,35 @@ function escolherCodec(pc, sender) {
   tr.setCodecPreferences([...pref, ...caps.filter((c) => c.mimeType !== mime)]);
 }
 
-// Alvo: 1080p a 30 fps (filme). Se o notebook/rede não aguentar, degrada em
-// degraus pequenos só para não travar — primeiro 24 fps, depois 864p, piso
-// 720p — e volta sozinho para 1080p quando folgar. Nunca 1080p a qualquer custo.
-let nivelAdaptacao = 0; // 0=1080p30 1=1080p24 2=864p24 3=720p24
+// Alvo: 1080p a 30 fps (filme), fps protegido de verdade (fps-protegido-v2).
+// Teste real 20/12: no notebook fraco o fps era dropado porque a reação era
+// lenta (estatística a cada 2s + 2 leituras por degrau), o bitrate ficava em
+// 8 Mbps em todos os degraus e a prioridade padrão era "balanced". Agora:
+// leitura a cada 1s, fps medido pelos quadros codificados, descida imediata
+// em queda forte, teto de bitrate por degrau e subida conservadora com
+// histerese (se recair logo após subir, espera o dobro para tentar de novo).
+let nivelAdaptacao = 0;
 const DEGRAUS = [
-  { escala: 1, fpsMax: 30 },
-  { escala: 1, fpsMax: 24 },
-  { escala: 1.25, fpsMax: 24 },
-  { escala: 1.5, fpsMax: 24 },
+  { nome: "1080p30", escala: 1, fpsMax: 30, mbps: 6 },
+  { nome: "1080p24", escala: 1, fpsMax: 24, mbps: 5 },
+  { nome: "864p24", escala: 1.25, fpsMax: 24, mbps: 3.5 },
+  { nome: "720p24", escala: 1.5, fpsMax: 24, mbps: 2.5 },
+  { nome: "540p24", escala: 2, fpsMax: 24, mbps: 1.6 }, // piso de emergência: fps estável antes de slideshow
 ];
+// Cada espectador é uma codificação separada no notebook (mesh): com 2+
+// assistindo, trabalha um degrau abaixo para o fps não pagar a conta.
+function nivelEfetivo() {
+  return Math.min(DEGRAUS.length - 1, nivelAdaptacao + (peers.size > 1 ? 1 : 0));
+}
 async function aplicarQualidade(peer) {
-  const bps = Number($("bitrate").value) * 1_000_000;
+  const degrau = DEGRAUS[nivelEfetivo()];
+  // O bitrate escolhido é teto do usuário; o degrau pode apertar mais.
+  const bps = Math.min(Number($("bitrate").value), degrau.mbps) * 1_000_000;
   const fpsAlvo = Number($("fps").value);
-  const degrau = DEGRAUS[nivelAdaptacao];
   const dica = $("dica").value;
+  // Capturar menos quadros também alivia o notebook, não só codificar menos.
+  locais.tela?.getVideoTracks().forEach((t) =>
+    t.applyConstraints?.({ frameRate: { max: Math.min(fpsAlvo, degrau.fpsMax) } }).catch(() => {}));
   for (const s of peer.senders.tela) {
     if (s.track?.kind !== "video") continue;
     const params = s.getParameters();
@@ -471,28 +487,43 @@ async function aplicarQualidade(peer) {
     params.encodings[0].scaleResolutionDownBy = degrau.escala;
     params.encodings[0].priority = "high";
     params.encodings[0].networkPriority = "high";
-    params.degradationPreference =
-      dica === "detail" ? "maintain-resolution" : dica === "motion" ? "maintain-framerate" : "balanced";
+    // Padrão é proteger o fps; só "Nitidez" pede manter resolução.
+    params.degradationPreference = dica === "detail" ? "maintain-resolution" : "maintain-framerate";
     try { await s.setParameters(params); } catch (e) { console.warn("setParameters:", e); }
   }
 }
-function ajustarAdaptacao(relatorio) {
-  const fps = relatorio.framesPerSecond || 0;
-  const limitado = ["cpu", "bandwidth"].includes(relatorio.qualityLimitationReason);
-  const fpsAlvo = Math.min(Number($("fps").value), DEGRAUS[nivelAdaptacao].fpsMax);
-  if ((limitado || (fps && fps < fpsAlvo * 0.6)) && nivelAdaptacao < DEGRAUS.length - 1) {
-    if (++ajustarAdaptacao.ruins >= 2) { // 2 leituras seguidas: não reage a pico isolado
-      nivelAdaptacao++; ajustarAdaptacao.ruins = 0; ajustarAdaptacao.boas = 0;
-      peers.forEach(aplicarQualidade);
-    }
-  } else if (!limitado && fps >= fpsAlvo * 0.9 && nivelAdaptacao > 0) {
-    if (++ajustarAdaptacao.boas >= 5) { // ~10s folgado: sobe um degrau rumo a 1080p
-      nivelAdaptacao--; ajustarAdaptacao.boas = 0; ajustarAdaptacao.ruins = 0;
-      peers.forEach(aplicarQualidade);
-    }
-  } else { ajustarAdaptacao.ruins = 0; ajustarAdaptacao.boas = 0; }
+const adaptacao = { ruins: 0, boas: 0, esperaSubida: 20, ultimaSubida: 0, inicio: 0 };
+function descerAdaptacao(degraus) {
+  if (nivelAdaptacao >= DEGRAUS.length - 1) return;
+  // Recaída logo depois de subir: dobra a espera da próxima subida (histerese).
+  if (adaptacao.ultimaSubida && Date.now() - adaptacao.ultimaSubida < 30_000)
+    adaptacao.esperaSubida = Math.min(80, adaptacao.esperaSubida * 2);
+  nivelAdaptacao = Math.min(DEGRAUS.length - 1, nivelAdaptacao + degraus);
+  adaptacao.ruins = 0; adaptacao.boas = 0;
+  peers.forEach(aplicarQualidade);
 }
-ajustarAdaptacao.ruins = 0; ajustarAdaptacao.boas = 0;
+function ajustarAdaptacao(relatorio, fpsReal) {
+  if (Date.now() - adaptacao.inicio < 2500) return; // rampa inicial do codificador
+  const fps = fpsReal || relatorio.framesPerSecond || 0;
+  if (!fps) return;
+  const limitado = ["cpu", "bandwidth"].includes(relatorio.qualityLimitationReason);
+  const fpsAlvo = Math.min(Number($("fps").value), DEGRAUS[nivelEfetivo()].fpsMax);
+  const grave = fps < fpsAlvo * 0.55 || (relatorio.qualityLimitationReason === "cpu" && fps < fpsAlvo * 0.75);
+  const ruim = limitado || fps < fpsAlvo * 0.85;
+  if (grave) return descerAdaptacao(fps < fpsAlvo * 0.4 ? 2 : 1); // queda forte: desce já, sem esperar
+  if (ruim) {
+    adaptacao.boas = 0;
+    if (++adaptacao.ruins >= 2) descerAdaptacao(1); // ~2s de leitura ruim (1s por leitura)
+    return;
+  }
+  adaptacao.ruins = 0;
+  if (!limitado && fps >= fpsAlvo * 0.95 && nivelAdaptacao > 0) {
+    if (++adaptacao.boas >= adaptacao.esperaSubida) { // subida só com folga longa e comprovada
+      nivelAdaptacao--; adaptacao.boas = 0; adaptacao.ultimaSubida = Date.now();
+      peers.forEach(aplicarQualidade);
+    }
+  } else adaptacao.boas = 0;
+}
 
 for (const id of ["bitrate", "fps", "dica"]) {
   $(id).onchange = () => {
@@ -541,6 +572,8 @@ $("tela").onclick = async () => {
 
 function transmitir(stream) {
   locais.tela = stream;
+  nivelAdaptacao = 0;
+  Object.assign(adaptacao, { ruins: 0, boas: 0, esperaSubida: 20, ultimaSubida: 0, inicio: Date.now() });
   atualizarEstadoTransmissao();
   stream.getVideoTracks()[0]?.addEventListener("ended", pararTransmissao);
   peers.forEach((p) => adicionarStream(p, "tela"));
@@ -549,7 +582,7 @@ function transmitir(stream) {
 }
 
 function pararTransmissao({ manterPalco = false } = {}) {
-  if (!manterPalco) nivelAdaptacao = 0;
+  if (!manterPalco) { nivelAdaptacao = 0; adaptacao.ruins = 0; adaptacao.boas = 0; adaptacao.esperaSubida = 20; }
   const tinhaTela = !!locais.tela;
   if (locais.tela) removerStream("tela");
   const v = $("v-local");
@@ -1596,26 +1629,46 @@ $("copiar").onclick = async () => {
 
 const anterior = {};
 setInterval(async () => {
-  if (!locais.tela) { $("stats").textContent = ""; return; }
+  // Quem transmite: fps real pelos quadros codificados (framesPerSecond pode
+  // vir zerado) e adaptação a cada 1s. Quem assiste: resolução/fps recebidos.
   for (const [id, p] of peers) {
-    const s = p.senders.tela.find((x) => x.track?.kind === "video");
-    if (!s) continue;
-    (await s.getStats()).forEach((r) => {
-      if (r.type !== "outbound-rtp" || r.kind !== "video") return;
-      const ant = anterior[id];
-      if (ant) {
-        const mbps = ((r.bytesSent - ant.bytes) * 8) / ((r.timestamp - ant.t) / 1000) / 1e6;
-        $("stats").textContent =
-          `${r.frameWidth}x${r.frameHeight} · ${Math.round(r.framesPerSecond || 0)} fps · ` +
-          `${mbps.toFixed(1)} Mbps · ${r.encoderImplementation || ""}` +
-          (nivelAdaptacao ? " · adaptado p/ não travar" : "");
-        ajustarAdaptacao(r);
-      }
-      anterior[id] = { bytes: r.bytesSent, t: r.timestamp };
-    });
+    if (locais.tela) {
+      const s = p.senders.tela.find((x) => x.track?.kind === "video");
+      if (!s) continue;
+      (await s.getStats()).forEach((r) => {
+        if (r.type !== "outbound-rtp" || r.kind !== "video") return;
+        const ant = anterior[id];
+        if (ant && r.timestamp > ant.t) {
+          const seg = (r.timestamp - ant.t) / 1000;
+          const mbps = ((r.bytesSent - ant.bytes) * 8) / seg / 1e6;
+          const fpsReal = r.framesEncoded != null && ant.frames != null
+            ? (r.framesEncoded - ant.frames) / seg : r.framesPerSecond || 0;
+          const degrau = DEGRAUS[nivelEfetivo()];
+          $("stats").textContent =
+            `${r.frameWidth}x${r.frameHeight} · ${Math.round(fpsReal)} fps · ` +
+            `${mbps.toFixed(1)} Mbps · degrau ${degrau.nome}` +
+            (nivelEfetivo() ? " (adaptado p/ não travar)" : "");
+          ajustarAdaptacao(r, fpsReal);
+        }
+        anterior[id] = { bytes: r.bytesSent, t: r.timestamp, frames: r.framesEncoded };
+      });
+    } else {
+      const rec = p.pc.getReceivers?.().find((x) => x.track?.kind === "video" && x.track.readyState === "live");
+      if (!rec) continue;
+      (await rec.getStats()).forEach((r) => {
+        if (r.type !== "inbound-rtp" || r.kind !== "video" || !r.frameWidth) return;
+        const ant = anterior[id];
+        if (ant && r.timestamp > ant.t && r.framesDecoded != null && ant.frames != null) {
+          const fpsReal = (r.framesDecoded - ant.frames) / ((r.timestamp - ant.t) / 1000);
+          $("stats").textContent = `recebendo ${r.frameWidth}x${r.frameHeight} · ${Math.round(fpsReal)} fps`;
+        }
+        anterior[id] = { t: r.timestamp, frames: r.framesDecoded };
+      });
+    }
     break;
   }
-}, 2000);
+  if (!peers.size) $("stats").textContent = "";
+}, 1000);
 
 /* ---------- palco único: só quem transmite controla a transmissão (controle-so-transmissor-v1) ---------- */
 function reservarPalco() {
