@@ -514,9 +514,17 @@ $("tela").onclick = async () => {
   trocandoTransmissao = true;
   $("tela").disabled = true;
   try {
+    // Fonte típica: streaming tocando numa guia do Brave no notebook fraco.
+    // Pedir a guia (não a tela toda) reduz o que o notebook precisa capturar/
+    // codificar e traz o áudio da guia junto. Se o streaming tiver DRM, o
+    // navegador pode entregar a guia preta — aí não há o que o site faça.
     stream = await navigator.mediaDevices.getDisplayMedia({
-      video: { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: Number($("fps").value), max: Number($("fps").value) } },
+      video: { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: Number($("fps").value), max: Number($("fps").value) }, displaySurface: "browser" },
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      preferCurrentTab: false,
+      selfBrowserSurface: "exclude",
+      surfaceSwitching: "include",
+      systemAudio: "include",
     });
   } catch { trocandoTransmissao = false; $("tela").disabled = false; return; } // cancelou: a transmissão atual segue no ar
   const r = await reservarPalco();
