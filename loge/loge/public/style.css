@@ -1874,3 +1874,29 @@ body.home-app .folha-avatar .avatar-opcao {
     max-height: calc(100dvh - max(.75rem, env(safe-area-inset-top)));
   }
 }
+
+/* ---------- tela cheia completa no iPhone (qualidade-1080-imersivo-v1) ----------
+   Altura real da viewport visual (sem a barra do Safari comer o palco),
+   vídeo inteiro com contain (não corta legenda), controles dentro da
+   safe-area e sem rolagem/gesto do navegador por cima do filme. */
+#quadro.pseudo-cheia {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100dvw !important;
+  height: var(--loge-vh, 100dvh) !important;
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#quadro.pseudo-cheia.girado {
+  width: var(--loge-vh, 100dvh) !important;
+  height: 100dvw !important;
+}
+#quadro.pseudo-cheia #palco { position: absolute; inset: 0; }
+#quadro.pseudo-cheia #palco video { position: absolute; inset: 0; object-fit: contain; }
+body.imersivo { height: var(--loge-vh, 100dvh); overflow: hidden; overscroll-behavior: none; }
+#imersivo { bottom: max(1rem, env(safe-area-inset-bottom)); }
+#sair-cheia {
+  top: max(.75rem, env(safe-area-inset-top));
+  right: max(.75rem, env(safe-area-inset-right));
+}

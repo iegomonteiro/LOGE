@@ -435,8 +435,9 @@ function removerStream(tipo) {
 }
 
 function escolherCodec(pc, sender) {
-  const escolhido = $("codec").value;
-  if (escolhido === "auto") return;
+  // Auto = H.264 quando existe: o iPhone decodifica por hardware e o notebook
+  // fraco codifica com menos CPU que VP9/AV1. (qualidade-1080-imersivo-v1)
+  const escolhido = $("codec").value === "auto" ? "H264" : $("codec").value;
   const tr = pc.getTransceivers().find((t) => t.sender === sender);
   const caps = RTCRtpSender.getCapabilities("video")?.codecs;
   if (!tr?.setCodecPreferences || !caps) return;
@@ -446,20 +447,52 @@ function escolherCodec(pc, sender) {
   tr.setCodecPreferences([...pref, ...caps.filter((c) => c.mimeType !== mime)]);
 }
 
+// Alvo: 1080p a 30 fps (filme). Se o notebook/rede não aguentar, degrada em
+// degraus pequenos só para não travar — primeiro 24 fps, depois 864p, piso
+// 720p — e volta sozinho para 1080p quando folgar. Nunca 1080p a qualquer custo.
+let nivelAdaptacao = 0; // 0=1080p30 1=1080p24 2=864p24 3=720p24
+const DEGRAUS = [
+  { escala: 1, fpsMax: 30 },
+  { escala: 1, fpsMax: 24 },
+  { escala: 1.25, fpsMax: 24 },
+  { escala: 1.5, fpsMax: 24 },
+];
 async function aplicarQualidade(peer) {
   const bps = Number($("bitrate").value) * 1_000_000;
-  const fps = Number($("fps").value);
-  const nitidez = $("dica").value === "detail";
+  const fpsAlvo = Number($("fps").value);
+  const degrau = DEGRAUS[nivelAdaptacao];
+  const dica = $("dica").value;
   for (const s of peer.senders.tela) {
     if (s.track?.kind !== "video") continue;
     const params = s.getParameters();
     if (!params.encodings?.length) params.encodings = [{}];
     params.encodings[0].maxBitrate = bps;
-    params.encodings[0].maxFramerate = fps;
-    params.degradationPreference = nitidez ? "maintain-resolution" : "maintain-framerate";
+    params.encodings[0].maxFramerate = Math.min(fpsAlvo, degrau.fpsMax);
+    params.encodings[0].scaleResolutionDownBy = degrau.escala;
+    params.encodings[0].priority = "high";
+    params.encodings[0].networkPriority = "high";
+    params.degradationPreference =
+      dica === "detail" ? "maintain-resolution" : dica === "motion" ? "maintain-framerate" : "balanced";
     try { await s.setParameters(params); } catch (e) { console.warn("setParameters:", e); }
   }
 }
+function ajustarAdaptacao(relatorio) {
+  const fps = relatorio.framesPerSecond || 0;
+  const limitado = ["cpu", "bandwidth"].includes(relatorio.qualityLimitationReason);
+  const fpsAlvo = Math.min(Number($("fps").value), DEGRAUS[nivelAdaptacao].fpsMax);
+  if ((limitado || (fps && fps < fpsAlvo * 0.6)) && nivelAdaptacao < DEGRAUS.length - 1) {
+    if (++ajustarAdaptacao.ruins >= 2) { // 2 leituras seguidas: não reage a pico isolado
+      nivelAdaptacao++; ajustarAdaptacao.ruins = 0; ajustarAdaptacao.boas = 0;
+      peers.forEach(aplicarQualidade);
+    }
+  } else if (!limitado && fps >= fpsAlvo * 0.9 && nivelAdaptacao > 0) {
+    if (++ajustarAdaptacao.boas >= 5) { // ~10s folgado: sobe um degrau rumo a 1080p
+      nivelAdaptacao--; ajustarAdaptacao.boas = 0; ajustarAdaptacao.ruins = 0;
+      peers.forEach(aplicarQualidade);
+    }
+  } else { ajustarAdaptacao.ruins = 0; ajustarAdaptacao.boas = 0; }
+}
+ajustarAdaptacao.ruins = 0; ajustarAdaptacao.boas = 0;
 
 for (const id of ["bitrate", "fps", "dica"]) {
   $(id).onchange = () => {
@@ -482,7 +515,7 @@ $("tela").onclick = async () => {
   $("tela").disabled = true;
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({
-      video: { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: Number($("fps").value) } },
+      video: { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: Number($("fps").value), max: Number($("fps").value) } },
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     });
   } catch { trocandoTransmissao = false; $("tela").disabled = false; return; } // cancelou: a transmissão atual segue no ar
@@ -508,6 +541,7 @@ function transmitir(stream) {
 }
 
 function pararTransmissao({ manterPalco = false } = {}) {
+  if (!manterPalco) nivelAdaptacao = 0;
   const tinhaTela = !!locais.tela;
   if (locais.tela) removerStream("tela");
   const v = $("v-local");
@@ -568,7 +602,7 @@ $("arquivo").onchange = async (e) => {
   if (v.paused && !v.ended) { /* alguns navegadores pedem um toque: o botão do imersivo toca */ }
   const capturar = v.captureStream || v.mozCaptureStream;
   let captura;
-  try { captura = capturar.call(v); } catch { liberarSeFalhar(); return desistir("Este navegador não conseguiu capturar esse arquivo."); }
+  try { captura = capturar.call(v, 30); } catch { liberarSeFalhar(); return desistir("Este navegador não conseguiu capturar esse arquivo."); }
   if (!captura.getVideoTracks().length) { liberarSeFalhar(); return desistir("Esse arquivo não tem faixa de vídeo que o navegador consiga transmitir."); }
   v.pause(); // segura o novo enquanto a antiga sai, sem dois sons ao mesmo tempo
   pararTransmissao({ manterPalco: true }); // nova confirmada: só agora a antiga sai
@@ -1444,7 +1478,13 @@ function sairCheia(manual) {
   try { screen.orientation?.unlock?.(); } catch {}
 }
 
+function atualizarAlturaImersivo() {
+  const h = window.visualViewport?.height || innerHeight;
+  document.documentElement.style.setProperty("--loge-vh", h + "px");
+}
+window.visualViewport?.addEventListener("resize", atualizarAlturaImersivo);
 function cheiaFalsa() {
+  atualizarAlturaImersivo();
   quadro.classList.add("pseudo-cheia");
   document.body.classList.add("trava", "imersivo");
   $("sair-cheia").hidden = false;
@@ -1559,7 +1599,9 @@ setInterval(async () => {
         const mbps = ((r.bytesSent - ant.bytes) * 8) / ((r.timestamp - ant.t) / 1000) / 1e6;
         $("stats").textContent =
           `${r.frameWidth}x${r.frameHeight} · ${Math.round(r.framesPerSecond || 0)} fps · ` +
-          `${mbps.toFixed(1)} Mbps · ${r.encoderImplementation || ""}`;
+          `${mbps.toFixed(1)} Mbps · ${r.encoderImplementation || ""}` +
+          (nivelAdaptacao ? " · adaptado p/ não travar" : "");
+        ajustarAdaptacao(r);
       }
       anterior[id] = { bytes: r.bytesSent, t: r.timestamp };
     });
