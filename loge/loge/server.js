@@ -411,14 +411,19 @@ wss.on("connection", (ws) => {
       room.sharer = null;
       broadcast(room, { type: "sharer", id: null });
     }
-    if (msg.type === "release" && hostId(room) === id && room.sharer) {
-      const alvo = room.get(room.sharer);
+    // Só o aparelho que está transmitindo controla a transmissão: ninguém mais
+    // pausa, busca ou encerra a transmissão alheia, nem o dono da sala.
+    if (msg.type === "release" && room.sharer === id) {
       room.sharer = null;
-      if (alvo) send(alvo.ws, { type: "stop-share" });
       broadcast(room, { type: "sharer", id: null });
     }
-    if (msg.type === "sync" && JSON.stringify(msg.data ?? null).length < 300)
-      broadcast(room, { type: "sync", from: id, data: msg.data }, id);
+    if (msg.type === "sync" && JSON.stringify(msg.data ?? null).length < 300) {
+      const k = msg.data?.k;
+      // "mic" é estado pessoal de cada um; "estado"/"cmd" são da transmissão e
+      // só valem vindos do transmissor atual. Comando forjado de espectador é ignorado.
+      if (k === "mic" || ((k === "estado" || k === "cmd") && room.sharer === id))
+        broadcast(room, { type: "sync", from: id, data: msg.data }, id);
+    }
   });
 
   ws.on("close", () => {

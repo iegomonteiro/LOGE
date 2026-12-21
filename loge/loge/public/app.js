@@ -157,7 +157,7 @@ function conectar() {
         if (resolverReserva) resolverReserva(msg);
         else { negarPalco(msg); pararTransmissao(); }
         break;
-      case "stop-share": aviso("O anfitrião liberou o palco."); pararTransmissao(); break;
+      case "stop-share": aviso("A transmissão foi encerrada."); pararTransmissao(); break;
       case "sync": tratarSync(msg.from, msg.data); break;
       case "need-password": case "wrong-password": pedirSenha(msg.type === "wrong-password"); break;
       case "locked": pedirSenha(true, "Muitas tentativas. Tente de novo em 1 minuto."); break;
@@ -294,7 +294,7 @@ function atualizarStatus() {
     const ehHost = (eu ? myId : f.dataset.avatar) === hostId;
     f.querySelector("figcaption").textContent = (ehHost ? "★ " : "") + (eu ? "Você" : f.dataset.nome);
   });
-  $("liberar").hidden = !(myId && myId === hostId && sharerId && sharerId !== myId);
+  atualizarBotoes();
 }
 
 /* ---------- avatares (bolinhas da sala) ---------- */
@@ -575,6 +575,7 @@ $("arquivo").onchange = async (e) => {
   $("palco").prepend(v);
   transmitir(captura);
   modoArquivo = true;
+  atualizarBotoes();
   v.play().catch(() => {});
   trocandoTransmissao = false;
   $("arquivo-label").removeAttribute("aria-busy");
@@ -617,10 +618,14 @@ function verificarAudioDoArquivo(v, captura) {
 
 function atualizarBotoes() {
   const transmitindo = !!locais.tela;
-  $("tela").hidden = semCaptura;
-  $("arquivo-label").hidden = semArquivo;
+  const outroTransmitindo = !!sharerId && sharerId !== myId;
+  // Com outra pessoa transmitindo, espectador não vê controles da transmissão
+  // (trocar fonte, qualidade, parar). Volume/mudo e tela cheia locais continuam.
+  $("tela").hidden = semCaptura || outroTransmitindo;
+  $("arquivo-label").hidden = semArquivo || outroTransmitindo;
   $("parar").hidden = !transmitindo;
-  $("qualidade").hidden = semCaptura && semArquivo; // só quem transmite usa a qualidade
+  $("qualidade").hidden = (semCaptura && semArquivo) || outroTransmitindo;
+  $("imersivo-pausa").hidden = !(modoArquivo && sharerId === myId);
   document.body.classList.toggle("so-assiste", semCaptura && semArquivo);
 }
 
@@ -1486,8 +1491,9 @@ $("imersivo-mudo").onclick = () => {
   mostrarSair();
 };
 $("imersivo-pausa").onclick = () => {
-  if (modoArquivo) { const v = $("v-local"); if (v) (v.paused ? v.play().catch(() => {}) : v.pause()); }
-  else enviarCmd({ acao: estadoRemoto?.pausado ? "tocar" : "pausar" });
+  // Pausar/tocar é controle da transmissão: só o aparelho transmissor (arquivo local).
+  // Espectador não pausa o filme dos outros; volume e tela cheia dele seguem nos botões vizinhos.
+  if (modoArquivo && sharerId === myId) { const v = $("v-local"); if (v) (v.paused ? v.play().catch(() => {}) : v.pause()); }
   mostrarSair();
 };
 
@@ -1561,9 +1567,7 @@ setInterval(async () => {
   }
 }, 2000);
 
-/* ---------- palco único, anfitrião e controle do player ---------- */
-$("liberar").onclick = () => { if (ws?.readyState === 1) ws.send(JSON.stringify({ type: "release" })); };
-
+/* ---------- palco único: só quem transmite controla a transmissão (controle-so-transmissor-v1) ---------- */
 function reservarPalco() {
   return new Promise((ok) => {
     if (ws?.readyState !== 1) return ok({ type: "share-denied" });
@@ -1574,7 +1578,7 @@ function reservarPalco() {
 }
 const negarPalco = (r) => aviso(r.by ? `${r.by} já está transmitindo.` : "Não consegui reservar o palco.");
 
-const enviarCmd = (d) => ws?.readyState === 1 && ws.send(JSON.stringify({ type: "sync", data: { k: "cmd", ...d } }));
+const enviarCmd = (d) => sharerId === myId && ws?.readyState === 1 && ws.send(JSON.stringify({ type: "sync", data: { k: "cmd", ...d } }));
 
 function enviarEstado() {
   const v = $("v-local");
@@ -1587,7 +1591,7 @@ function tratarSync(from, d) {
   if (!d) return;
   if (d.k === "mic" && ["on", "mudo", "off"].includes(d.e)) definirVoz(from, d.e);
   if (d.k === "estado" && from === sharerId) { estadoRemoto = { ...d, t: Date.now() }; renderRemoto(); }
-  if (d.k === "cmd" && modoArquivo) {
+  if (d.k === "cmd" && modoArquivo && from === sharerId && sharerId !== myId) {
     const v = $("v-local");
     if (!v) return;
     if (d.acao === "seek" && Number.isFinite(d.t)) v.currentTime = d.t;
@@ -1605,18 +1609,27 @@ const fmt = (s) => {
 
 function renderRemoto() {
   atualizarMiniTela();
-  $("remoto").hidden = !document.querySelector("#palco video[data-stream]");
+  const euTransmitoArquivo = modoArquivo && sharerId === myId;
+  $("remoto").hidden = !euTransmitoArquivo && !document.querySelector("#palco video[data-stream]");
   const vivo = estadoRemoto && Date.now() - estadoRemoto.t < 3500;
-  for (const id of ["rc-seek", "rc-tempo"]) $(id).hidden = !vivo;
-  if (!vivo) return;
-  if (!arrastando) $("rc-seek").value = estadoRemoto.dur ? (estadoRemoto.pos / estadoRemoto.dur) * 1000 : 0;
-  $("rc-tempo").textContent = `${fmt(estadoRemoto.pos)} / ${fmt(estadoRemoto.dur)}`;
+  const vLocal = euTransmitoArquivo ? $("v-local") : null;
+  const pos = vLocal ? vLocal.currentTime : vivo ? estadoRemoto.pos : null;
+  const dur = vLocal ? vLocal.duration || 0 : vivo ? estadoRemoto.dur : 0;
+  // Buscar (seek) é controle da transmissão: só o transmissor vê o slider.
+  // O espectador continua vendo o tempo e o volume local dele.
+  $("rc-seek").hidden = !euTransmitoArquivo;
+  $("rc-tempo").hidden = pos === null;
+  if (pos === null) return;
+  if (!arrastando) $("rc-seek").value = dur ? (pos / dur) * 1000 : 0;
+  $("rc-tempo").textContent = `${fmt(pos)} / ${fmt(dur)}`;
 }
 setInterval(renderRemoto, 1000);
 
 $("rc-seek").oninput = () => (arrastando = true);
 $("rc-seek").onchange = () => {
   arrastando = false;
-  if (estadoRemoto?.dur) enviarCmd({ acao: "seek", t: ($("rc-seek").value / 1000) * estadoRemoto.dur });
+  const v = $("v-local");
+  if (modoArquivo && sharerId === myId && v?.duration)
+    v.currentTime = ($("rc-seek").value / 1000) * v.duration;
 };
 atualizarBotoes(); // esconde o que este navegador não consegue fazer
