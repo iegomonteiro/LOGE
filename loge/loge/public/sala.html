@@ -12,7 +12,7 @@
   <link rel="icon" href="/logo.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -49,6 +49,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>
           <span id="copiar-txt">Convidar</span>
         </button>
+        <button id="liberar" class="btn" hidden>Liberar palco</button>
         <label id="arquivo-label" class="btn" for="arquivo">Arquivo local</label>
         <input id="arquivo" type="file" accept="video/*" hidden>
         <button id="parar" class="btn" hidden>Parar</button>
@@ -158,20 +159,6 @@
         <button id="sair-cheia" class="btn icone" hidden aria-label="Sair da tela cheia" title="Sair da tela cheia">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
-        <button id="cheia-palco" class="btn icone" type="button" aria-label="Assistir em tela cheia" title="Assistir em tela cheia">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
-        </button>
-        <div id="imersivo" hidden role="group" aria-label="Controles da tela cheia">
-          <button id="imersivo-pausa" class="btn icone" type="button" aria-label="Pausar ou tocar" title="Pausar ou tocar">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
-          </button>
-          <button id="imersivo-mudo" class="btn icone" type="button" aria-pressed="false" aria-label="Mutar o filme" title="Mutar o filme">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
-          </button>
-          <button id="imersivo-girar" class="btn icone" type="button" aria-pressed="false" aria-label="Girar a tela" title="Girar a tela">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M20 8a8 8 0 0 1 1 5M4 16a8 8 0 0 1-1-5"/></svg>
-          </button>
-        </div>
       </div>
 
       <div id="controles">
@@ -185,24 +172,15 @@
                 <option value="3840x2160">4K</option>
               </select>
               <select id="fps" title="Quadros por segundo">
-                <option value="30" selected>30 fps (filme)</option>
-                <option value="60">60 fps</option>
+                <option value="30">30 fps</option>
+                <option value="60" selected>60 fps</option>
               </select>
               <select id="bitrate" title="Bitrate máximo">
                 <option value="4">4 Mbps</option>
-                <option value="6">6 Mbps</option>
-                <option value="8" selected>8 Mbps (recomendado)</option>
+                <option value="8" selected>8 Mbps</option>
                 <option value="15">15 Mbps</option>
                 <option value="25">25 Mbps</option>
                 <option value="40">40 Mbps</option>
-              </select>
-              <select id="trava" title="Qualidade travada: automática calibra e trava no melhor degrau que o aparelho aguenta">
-                <option value="auto" selected>Qualidade: automática (trava no melhor)</option>
-                <option value="0">Travar em 1080p30</option>
-                <option value="1">Travar em 1080p24</option>
-                <option value="2">Travar em 864p24</option>
-                <option value="3">Travar em 720p24</option>
-                <option value="4">Travar em 540p24</option>
               </select>
               <select id="codec" title="Codec (vale na próxima transmissão)">
                 <option value="auto">Codec: auto</option>
@@ -213,13 +191,12 @@
               </select>
               <select id="dica" title="Prioridade">
                 <option value="detail">Nitidez</option>
-                <option value="balanced">Equilíbrio</option>
-                <option value="motion" selected>Movimento (fps protegido)</option>
+                <option value="motion">Movimento</option>
               </select>
             </div>
           </details>
+          <span id="stats"></span>
         </div>
-        <span id="stats"></span>
 
         <div id="remoto" class="grupo" hidden>
           <input id="rc-seek" type="range" min="0" max="1000" value="0" hidden>
@@ -283,7 +260,6 @@
     <button id="vol-normal" class="btn" type="button">Voltar ao normal</button>
   </div>
   <div id="voz" hidden></div> <!-- onde tocam os áudios dos outros (chat de voz) -->
-  <footer style="position:fixed;right:10px;bottom:8px;font-size:11.5px;opacity:.55;z-index:5">Desenvolvido por <a href="https://iego.onrender.com" target="_blank" rel="noopener">Iego</a></footer>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

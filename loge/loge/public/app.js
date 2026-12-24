@@ -17,7 +17,6 @@ const perfil = lerPerfil(); // nome + foto + código do dono (só neste navegado
 const fotos = new Map();    // id -> foto (data URL) dos outros
 let ws, myId, hostId = null, sharerId = null, senha = "", nomeAtual = "";
 let encerrado = false, tentativas = 0, timerReconexao = null, modoArquivo = false, estadoRemoto = null, arrastando = false, resolverReserva = null;
-let entrouNaSala = false, timerEntrada = null, trocandoTransmissao = false;
 let iceServers = [{ urls: "stun:stun.l.google.com:19302" }];
 
 /* ---------- entrada e conexão ---------- */
@@ -44,25 +43,13 @@ const enterEntra = (e) => { if (e.key === "Enter") $("entrar").click(); };
 $("nome").addEventListener("keydown", enterEntra);
 $("senha").addEventListener("keydown", enterEntra);
 
-function liberarBotaoEntrar(texto = "Entrar") {
-  const b = $("entrar");
-  b.disabled = false;
-  b.removeAttribute("aria-busy");
-  b.textContent = texto;
-}
 $("entrar").onclick = async () => {
-  if ($("entrar").disabled) return;
-  $("entrar").disabled = true;
-  $("entrar").setAttribute("aria-busy", "true");
-  $("entrar").textContent = "Entrando…";
   prepararPlayers(); // precisa rodar já, dentro do toque, antes de qualquer await
   const nome = perfil ? perfil.nome : $("nome").value.trim() || "anônimo";
   if (!perfil) localStorage.setItem("nome", nome);
   senha = $("senha").hidden ? sessionStorage.getItem("senha:" + roomId) || "" : $("senha").value;
   if (senha) sessionStorage.setItem("senha:" + roomId, senha);
   nomeAtual = nome;
-  entrouNaSala = false;
-  $("erro-senha").hidden = true;
   $("entrada").hidden = true;
   $("sala").hidden = false;
   garantirAvatar("eu", nome, true, perfil?.foto);
@@ -71,61 +58,23 @@ $("entrar").onclick = async () => {
   conectar();
 };
 
-function fecharSocketAtual() {
-  const velho = ws;
-  ws = null;
-  if (!velho) return;
-  velho.onopen = velho.onmessage = velho.onclose = null;
-  try { velho.close(); } catch {}
-}
-function voltarParaEntrada(texto) {
-  encerrado = true;
-  clearTimeout(timerEntrada);
-  clearTimeout(timerReconexao);
-  fecharSocketAtual();
-  pararBatimento();
-  limparPeers();
-  myId = null;
-  atualizarStatus();
-  definirEstadoConexao("desconectado");
-  $("sala").hidden = true;
-  $("entrada").hidden = false;
-  const erro = $("erro-senha");
-  erro.hidden = false;
-  erro.textContent = texto;
-  liberarBotaoEntrar("Tentar de novo");
-}
 function conectar() {
   clearTimeout(timerReconexao); // evita duas conexões se a reconexão foi antecipada
-  fecharSocketAtual(); // reentrar nunca abre um segundo WebSocket por cima do primeiro
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  const socket = new WebSocket(`${proto}://${location.host}`);
-  ws = socket;
-  clearTimeout(timerEntrada);
-  if (!entrouNaSala) {
-    timerEntrada = setTimeout(() => {
-      if (!entrouNaSala && !encerrado)
-        voltarParaEntrada("Não consegui entrar na sala (a conexão demorou demais). Confira sua internet e toque em Tentar de novo.");
-    }, 12000);
-  }
-  socket.onopen = () => {
-    if (ws !== socket) return;
+  ws = new WebSocket(`${proto}://${location.host}`);
+  ws.onopen = () => {
     ultimoSinal = Date.now();
     iniciarBatimento();
     definirEstadoConexao("conectando");
-    socket.send(JSON.stringify({ type: "join", room: roomId, name: nomeAtual, password: senha, foto: perfil?.foto, owner: perfil ? credenciais(perfil) : undefined }));
+    ws.send(JSON.stringify({ type: "join", room: roomId, name: nomeAtual, password: senha, foto: perfil?.foto, owner: perfil ? credenciais(perfil) : undefined }));
   };
-  socket.onmessage = async ({ data }) => {
-    if (ws !== socket) return;
+  ws.onmessage = async ({ data }) => {
     ultimoSinal = Date.now();
     const msg = JSON.parse(data);
     switch (msg.type) {
       case "pong": break;
       case "joined":
         tentativas = 0;
-        entrouNaSala = true;
-        clearTimeout(timerEntrada);
-        liberarBotaoEntrar();
         definirEstadoConexao("conectado");
         myId = msg.id; hostId = msg.host; sharerId = msg.sharer;
         if (msg.sala) document.title = `${msg.sala.nome} · Loge`;
@@ -157,24 +106,21 @@ function conectar() {
         if (resolverReserva) resolverReserva(msg);
         else { negarPalco(msg); pararTransmissao(); }
         break;
-      case "stop-share": aviso("A transmissão foi encerrada."); pararTransmissao(); break;
+      case "stop-share": aviso("O anfitrião liberou o palco."); pararTransmissao(); break;
       case "sync": tratarSync(msg.from, msg.data); break;
       case "need-password": case "wrong-password": pedirSenha(msg.type === "wrong-password"); break;
       case "locked": pedirSenha(true, "Muitas tentativas. Tente de novo em 1 minuto."); break;
       case "signal": await tratarSinal(msg.from, msg.data); break;
       case "chat": mensagem(msg); break;
       case "reaction": mostrarReacao(msg); break;
-      case "closed": voltarParaEntrada("Esta sala foi excluída pelo dono."); break;
-      case "full": voltarParaEntrada("Sala cheia. Espere alguém sair e toque em Tentar de novo."); break;
-      case "invalid-room": voltarParaEntrada("Link de sala inválido. Confira o endereço e tente de novo."); break;
+      case "closed": encerrado = true; alert("Esta sala foi excluída pelo dono."); location.href = "/"; break;
+      case "full": encerrado = true; alert("Sala cheia."); break;
+      case "invalid-room": encerrado = true; alert("Link de sala inválido."); break;
     }
   };
-  socket.onclose = () => {
-    if (ws !== socket) return;
-    ws = null;
+  ws.onclose = () => {
     pararBatimento();
     limparPeers();
-    atualizarStatus();
     if (encerrado) { definirEstadoConexao("desconectado"); return; }
     definirEstadoConexao("reconectando");
     timerReconexao = setTimeout(conectar, Math.min(1000 * 2 ** tentativas++, 10000));
@@ -199,10 +145,10 @@ function pararBatimento() { clearInterval(timerBatimento); clearTimeout(timerVer
 
 function reconectarJa() {
   if (encerrado) return;
-  fecharSocketAtual();
+  const velho = ws;
+  if (velho) { velho.onopen = velho.onmessage = velho.onclose = null; try { velho.close(); } catch {} }
   pararBatimento();
   limparPeers();
-  atualizarStatus();
   definirEstadoConexao("reconectando");
   tentativas = 0;
   conectar();
@@ -236,15 +182,6 @@ function limparPeers() {
 
 function pedirSenha(errada, texto) {
   encerrado = true;
-  clearTimeout(timerEntrada);
-  clearTimeout(timerReconexao);
-  fecharSocketAtual();
-  pararBatimento();
-  limparPeers();
-  myId = null;
-  atualizarStatus();
-  definirEstadoConexao("desconectado");
-  liberarBotaoEntrar();
   sessionStorage.removeItem("senha:" + roomId);
   $("sala").hidden = true;
   $("entrada").hidden = false;
@@ -266,7 +203,6 @@ function definirEstadoConexao(estado) {
   status.dataset.conexao = estado;
   status.title = rotulos[estado] || "Estado da conexão";
   texto.textContent = rotulos[estado] || "Conectando…";
-  if (estado !== "conectado") $("contagem").textContent = "— na sala";
 }
 
 // O robozinho "Transmissão encerrada" só aparece depois que uma transmissão realmente aconteceu e terminou.
@@ -288,13 +224,13 @@ function encerrarVideoRemoto() {
 }
 
 function atualizarStatus() {
-  $("contagem").textContent = entrouNaSala && ws?.readyState === 1 ? `${peers.size + 1} na sala` : "— na sala";
+  $("contagem").textContent = `${peers.size + 1} na sala`;
   document.querySelectorAll(".avatar").forEach((f) => {
     const eu = f.dataset.avatar === "eu";
     const ehHost = (eu ? myId : f.dataset.avatar) === hostId;
     f.querySelector("figcaption").textContent = (ehHost ? "★ " : "") + (eu ? "Você" : f.dataset.nome);
   });
-  atualizarBotoes();
+  $("liberar").hidden = !(myId && myId === hostId && sharerId && sharerId !== myId);
 }
 
 /* ---------- avatares (bolinhas da sala) ---------- */
@@ -374,7 +310,6 @@ function criarPeer(id) {
 
   if (locais.tela) adicionarStream(peer, "tela");
   if (locais.voz) adicionarStream(peer, "voz");
-  if (locais.tela) peers.forEach(aplicarQualidade); // novo espectador = nova codificação: reaplica o degrau
   return peer;
 }
 
@@ -408,7 +343,6 @@ function removerPeer(id) {
     if (el.tagName === "VIDEO" || el.tagName === "AUDIO") devolverPlayer(el); else el.remove();
   });
   medidores.get(id)?.(); medidores.delete(id);
-  if (locais.tela) peers.forEach(aplicarQualidade);
   vozEstado.delete(id);
   volumes.delete(id);
   if (volAberto === id) fecharVolume();
@@ -437,9 +371,8 @@ function removerStream(tipo) {
 }
 
 function escolherCodec(pc, sender) {
-  // Auto = H.264 quando existe: o iPhone decodifica por hardware e o notebook
-  // fraco codifica com menos CPU que VP9/AV1. (qualidade-1080-imersivo-v1)
-  const escolhido = $("codec").value === "auto" ? "H264" : $("codec").value;
+  const escolhido = $("codec").value;
+  if (escolhido === "auto") return;
   const tr = pc.getTransceivers().find((t) => t.sender === sender);
   const caps = RTCRtpSender.getCapabilities("video")?.codecs;
   if (!tr?.setCodecPreferences || !caps) return;
@@ -449,125 +382,30 @@ function escolherCodec(pc, sender) {
   tr.setCodecPreferences([...pref, ...caps.filter((c) => c.mimeType !== mime)]);
 }
 
-// Qualidade TRAVADA no melhor degrau que o aparelho aguenta (qualidade-travada-v3).
-// Teste real 20/12 (notebook fraco, streaming na guia do Brave, iPhones
-// assistindo): a adaptação contínua oscilava e entregava imagem ruim E fps
-// ruim ao mesmo tempo. Agora é calibração + trava, sem subida automática:
-// 1) começa no alvo 1080p e desce degraus depressa enquanto o fps real
-//    estiver abaixo do alvo; 2) ao ficar estável por 4 leituras seguidas,
-//    TRAVA ali pelo resto da transmissão; 3) travado, só desce um degrau se
-//    o fps desabar de forma grave e sustentada (ex.: entrou outro
-//    espectador = outra codificação no notebook), e recalibra/trava de novo.
-// Nunca sobe sozinho: subir era o que fazia oscilar e dropar.
-// Bitrate generoso em todos os degraus: o custo de CPU está na resolução/fps
-// codificados, não no bitrate — 864p24/720p24 com bitrate folgado entrega
-// imagem bem melhor pelo mesmo fps do que degrau baixo com bitrate apertado.
-// [qualidade-travada:inicio]
-let nivelAdaptacao = 0;
-const DEGRAUS = [
-  { nome: "1080p30", escala: 1, fpsMax: 30, mbps: 8 },
-  { nome: "1080p24", escala: 1, fpsMax: 24, mbps: 7 },
-  { nome: "864p24", escala: 1.25, fpsMax: 24, mbps: 5.5 },
-  { nome: "720p24", escala: 1.5, fpsMax: 24, mbps: 4.5 },
-  { nome: "540p24", escala: 2, fpsMax: 24, mbps: 2.5 }, // piso de emergência: fps estável antes de slideshow
-];
-// fase: "calibrando" (descendo até estabilizar) | "travado" | "manual" (degrau escolhido à mão)
-const adaptacao = { fase: "calibrando", estaveis: 0, ruins: 0, graves: 0, desde: 0 };
-function nivelEfetivo() { return nivelAdaptacao; } // sem desconto por espectador: quem manda é o fps medido
-function degrauManual() {
-  const v = $("trava")?.value;
-  return v && v !== "auto" ? Math.min(DEGRAUS.length - 1, Math.max(0, Number(v) || 0)) : null;
-}
-function reiniciarQualidade({ doTopo = true } = {}) {
-  const manual = degrauManual();
-  if (manual != null) { nivelAdaptacao = manual; adaptacao.fase = "manual"; }
-  else { if (doTopo) nivelAdaptacao = 0; adaptacao.fase = "calibrando"; }
-  adaptacao.estaveis = adaptacao.ruins = adaptacao.graves = 0;
-  adaptacao.desde = Date.now();
-  peers.forEach(aplicarQualidade);
-}
-function textoTrava() {
-  const nome = DEGRAUS[nivelAdaptacao].nome;
-  if (adaptacao.fase === "manual") return `qualidade travada em ${nome} (manual)`;
-  if (adaptacao.fase === "travado") return `qualidade travada em ${nome}`;
-  return `calibrando qualidade… (${nome})`;
-}
 async function aplicarQualidade(peer) {
-  const degrau = DEGRAUS[nivelEfetivo()];
-  // O bitrate escolhido é teto do usuário; o degrau pode apertar mais.
-  const bps = Math.min(Number($("bitrate").value), degrau.mbps) * 1_000_000;
-  const fpsAlvo = Number($("fps").value);
-  const dica = $("dica").value;
-  // Capturar menos quadros também alivia o notebook, não só codificar menos.
-  locais.tela?.getVideoTracks().forEach((t) =>
-    t.applyConstraints?.({ frameRate: { max: Math.min(fpsAlvo, degrau.fpsMax) } }).catch(() => {}));
+  const bps = Number($("bitrate").value) * 1_000_000;
+  const fps = Number($("fps").value);
+  const nitidez = $("dica").value === "detail";
   for (const s of peer.senders.tela) {
     if (s.track?.kind !== "video") continue;
     const params = s.getParameters();
     if (!params.encodings?.length) params.encodings = [{}];
     params.encodings[0].maxBitrate = bps;
-    params.encodings[0].maxFramerate = Math.min(fpsAlvo, degrau.fpsMax);
-    params.encodings[0].scaleResolutionDownBy = degrau.escala;
-    params.encodings[0].priority = "high";
-    params.encodings[0].networkPriority = "high";
-    // A trava é nossa (degrau fixo medido pelo fps). "maintain-framerate"
-    // deixava o navegador derrubar a resolução por dentro, sem avisar —
-    // imagem feia com o indicador dizendo 1080p. Só "Nitidez" mantém resolução.
-    params.degradationPreference = dica === "detail" ? "maintain-resolution" : "disabled";
+    params.encodings[0].maxFramerate = fps;
+    params.degradationPreference = nitidez ? "maintain-resolution" : "maintain-framerate";
     try { await s.setParameters(params); } catch (e) { console.warn("setParameters:", e); }
   }
 }
-function travarQualidade() {
-  adaptacao.fase = "travado";
-  adaptacao.estaveis = adaptacao.ruins = adaptacao.graves = 0;
-}
-function descerDegrau(degraus = 1) {
-  if (nivelAdaptacao >= DEGRAUS.length - 1) return travarQualidade(); // piso: trava onde está
-  nivelAdaptacao = Math.min(DEGRAUS.length - 1, nivelAdaptacao + degraus);
-  adaptacao.fase = "calibrando";
-  adaptacao.estaveis = adaptacao.ruins = adaptacao.graves = 0;
-  adaptacao.desde = Date.now(); // rampa do codificador no degrau novo
-  peers.forEach(aplicarQualidade);
-}
-function ajustarAdaptacao(relatorio, fpsReal) {
-  if (adaptacao.fase === "manual") return; // degrau escolhido à mão: não mexe
-  const fps = fpsReal || relatorio.framesPerSecond || 0;
-  if (!fps) return; // pausado/cena parada não é queda de fps
-  if (Date.now() - adaptacao.desde < 1500) return; // rampa após início/troca de degrau
-  const fpsAlvo = Math.min(Number($("fps").value), DEGRAUS[nivelAdaptacao].fpsMax);
-  const razao = fps / fpsAlvo;
-  if (adaptacao.fase === "calibrando") {
-    if (razao >= 0.85) { // estável neste degrau
-      adaptacao.ruins = 0;
-      if (++adaptacao.estaveis >= 4) travarQualidade(); // 4s estáveis: trava aqui
-      return;
-    }
-    adaptacao.estaveis = 0;
-    if (razao < 0.45) return descerDegrau(2); // desabando: pula um degrau
-    if (razao < 0.75) return descerDegrau(1); // abaixo do alvo: desce já
-    if (++adaptacao.ruins >= 2) descerDegrau(1); // perto, mas não estabiliza (ex.: filme 24 num degrau de 30)
-    return;
-  }
-  // Travado: nunca sobe. Só desaba grave e sustentada desce um degrau e recalibra.
-  if (razao < 0.4) { if (++adaptacao.graves >= 2) descerDegrau(1); }
-  else if (razao < 0.6) { if (++adaptacao.graves >= 4) descerDegrau(1); }
-  else adaptacao.graves = 0;
-}
-// [qualidade-travada:fim]
 
 for (const id of ["bitrate", "fps", "dica"]) {
   $(id).onchange = () => {
     locais.tela?.getVideoTracks().forEach((t) => (t.contentHint = $("dica").value));
-    // Troca manual destrava e recalibra no degrau atual (sem voltar ao topo
-    // e sem oscilar); no manual, só reaplica com o novo ajuste.
-    reiniciarQualidade({ doTopo: false });
+    peers.forEach(aplicarQualidade);
   };
 }
-$("trava").onchange = () => reiniciarQualidade({ doTopo: true }); // auto recalibra do topo; manual trava no escolhido
 
 /* ---------- tela ---------- */
 $("tela").onclick = async () => {
-  if (trocandoTransmissao) return;
   if (!navigator.mediaDevices?.getDisplayMedia) {
     return aviso(window.isSecureContext
       ? "Este navegador não permite compartilhar a tela (comum em celulares). Use um computador."
@@ -575,27 +413,15 @@ $("tela").onclick = async () => {
   }
   const [w, h] = $("res").value.split("x").map(Number);
   let stream;
-  trocandoTransmissao = true;
-  $("tela").disabled = true;
   try {
-    // Fonte típica: streaming tocando numa guia do Brave no notebook fraco.
-    // Pedir a guia (não a tela toda) reduz o que o notebook precisa capturar/
-    // codificar e traz o áudio da guia junto. Se o streaming tiver DRM, o
-    // navegador pode entregar a guia preta — aí não há o que o site faça.
     stream = await navigator.mediaDevices.getDisplayMedia({
-      video: { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: Number($("fps").value), max: Number($("fps").value) }, displaySurface: "browser" },
+      video: { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: Number($("fps").value) } },
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-      preferCurrentTab: false,
-      selfBrowserSurface: "exclude",
-      surfaceSwitching: "include",
-      systemAudio: "include",
     });
-  } catch { trocandoTransmissao = false; $("tela").disabled = false; return; } // cancelou: a transmissão atual segue no ar
+  } catch { return; } // cancelou
+  pararTransmissao();
   const r = await reservarPalco();
-  trocandoTransmissao = false;
-  $("tela").disabled = false;
   if (r.type === "share-denied") { stream.getTracks().forEach((t) => t.stop()); return negarPalco(r); }
-  pararTransmissao({ manterPalco: true }); // só agora, com a nova confirmada, a antiga sai
   const v = document.createElement("video");
   v.id = "v-local"; v.muted = true; v.autoplay = true; v.playsInline = true;
   v.srcObject = stream;
@@ -605,7 +431,6 @@ $("tela").onclick = async () => {
 
 function transmitir(stream) {
   locais.tela = stream;
-  reiniciarQualidade({ doTopo: true }); // calibra e trava no melhor degrau desta transmissão
   atualizarEstadoTransmissao();
   stream.getVideoTracks()[0]?.addEventListener("ended", pararTransmissao);
   peers.forEach((p) => adicionarStream(p, "tela"));
@@ -613,8 +438,7 @@ function transmitir(stream) {
   atualizarWakeLock();
 }
 
-function pararTransmissao({ manterPalco = false } = {}) {
-  if (!manterPalco) reiniciarQualidade({ doTopo: true });
+function pararTransmissao() {
   const tinhaTela = !!locais.tela;
   if (locais.tela) removerStream("tela");
   const v = $("v-local");
@@ -627,8 +451,8 @@ function pararTransmissao({ manterPalco = false } = {}) {
   $("arquivo").value = "";
   const estava = modoArquivo || sharerId === myId || tinhaTela;
   modoArquivo = false;
-  if (!manterPalco && estava && ws?.readyState === 1) ws.send(JSON.stringify({ type: "share-stop" }));
-  if (!manterPalco && sharerId === myId) sharerId = null;
+  if (estava && ws?.readyState === 1) ws.send(JSON.stringify({ type: "share-stop" }));
+  if (sharerId === myId) sharerId = null;
   atualizarEstadoTransmissao();
   atualizarBotoes();
   atualizarStatus();
@@ -640,60 +464,26 @@ $("parar").onclick = pararTransmissao;
 /* ---------- arquivo local ---------- */
 $("arquivo").onchange = async (e) => {
   const file = e.target.files[0];
-  e.target.value = "";
-  if (!file || trocandoTransmissao) return;
-  const capturarSuporte = HTMLVideoElement.prototype.captureStream || HTMLVideoElement.prototype.mozCaptureStream;
-  if (!capturarSuporte) return aviso("Este navegador não consegue capturar vídeo de arquivo. A transmissão atual não foi mexida.");
-
-  trocandoTransmissao = true;
-  $("arquivo-label").setAttribute("aria-busy", "true");
-  const v = document.createElement("video");
-  v.id = "v-local"; v.playsInline = true;
-  v.disablePictureInPicture = true;
-  v.preload = "auto";
-  v.src = URL.createObjectURL(file);
-  const desistir = (texto) => {
-    trocandoTransmissao = false;
-    $("arquivo-label").removeAttribute("aria-busy");
-    URL.revokeObjectURL(v.src);
-    v.removeAttribute("src");
-    aviso(texto + " A transmissão atual não foi mexida.");
-  };
-  // Valida o arquivo ANTES de reservar o palco ou derrubar o que está no ar.
-  const carregou = await new Promise((ok) => {
-    const t = setTimeout(() => ok(false), 10000);
-    v.onloadedmetadata = () => { clearTimeout(t); ok(true); };
-    v.onerror = () => { clearTimeout(t); ok(false); };
-  });
-  if (!carregou || v.error || !v.videoWidth || !Number.isFinite(v.duration)) {
-    return desistir(`Não consegui abrir “${file.name}”: este navegador não toca esse formato/codec (comum em HEVC/H.265 e alguns .mkv). Converta para MP4 (H.264 + AAC) e tente de novo.`);
-  }
+  if (!file) return;
+  pararTransmissao(); // antes de reservar, como no fluxo de tela: senão o share-stop desfaria a reserva
   const r = await reservarPalco();
-  if (r.type === "share-denied") { desistir("Palco ocupado."); return negarPalco(r); }
-  const liberarSeFalhar = () => { if (!locais.tela && sharerId === myId && ws?.readyState === 1) ws.send(JSON.stringify({ type: "share-stop" })); };
-  try { await v.play(); } catch {}
-  if (v.paused && !v.ended) { /* alguns navegadores pedem um toque: o botão do imersivo toca */ }
-  const capturar = v.captureStream || v.mozCaptureStream;
-  let captura;
-  try { captura = capturar.call(v, 30); } catch { liberarSeFalhar(); return desistir("Este navegador não conseguiu capturar esse arquivo."); }
-  if (!captura.getVideoTracks().length) { liberarSeFalhar(); return desistir("Esse arquivo não tem faixa de vídeo que o navegador consiga transmitir."); }
-  v.pause(); // segura o novo enquanto a antiga sai, sem dois sons ao mesmo tempo
-  pararTransmissao({ manterPalco: true }); // nova confirmada: só agora a antiga sai
+  if (r.type === "share-denied") { e.target.value = ""; return negarPalco(r); }
+  const v = document.createElement("video");
+  v.id = "v-local"; v.playsInline = true; // sem controles: ninguém pausa, nem quem transmite
+  v.disablePictureInPicture = true;
+  v.onpause = () => { if (!v.ended) v.play().catch(() => {}); }; // se algo pausar, volta a tocar
+  v.src = URL.createObjectURL(file);
   $("palco").prepend(v);
+  try { await v.play(); } catch {}
+  const capturar = v.captureStream || v.mozCaptureStream;
+  if (!capturar) {
+    alert("Este navegador não consegue capturar vídeo de arquivo.");
+    pararTransmissao(); // sharerId === myId (share-ok), então isso também libera o palco no servidor
+    return;
+  }
+  const captura = capturar.call(v);
   transmitir(captura);
   modoArquivo = true;
-  atualizarBotoes();
-  v.play().catch(() => {});
-  trocandoTransmissao = false;
-  $("arquivo-label").removeAttribute("aria-busy");
-  aplicarVolumeFilme();
-  // Pausar é permitido: avisa a sala na hora, sem desfazer a pausa.
-  for (const ev of ["pause", "play", "seeked"]) v.addEventListener(ev, () => setTimeout(enviarEstado, 60));
-  v.addEventListener("ended", () => {
-    aviso("O filme terminou. A sala continua aberta — transmita outro arquivo/tela ou toque em Parar.");
-    enviarEstado();
-    atualizarBotoes();
-  });
   enviarEstado();
   verificarAudioDoArquivo(v, captura);
 };
@@ -701,38 +491,22 @@ $("arquivo").onchange = async (e) => {
 // Arquivos .mkv "dual audio" quase sempre trazem o som em AC3/E-AC3/DTS/TrueHD, que Chrome e Brave não sabem tocar:
 // o filme abre, mas fica mudo. Avisa quem transmite em vez de deixar todo mundo sem som sem saber o porquê.
 function verificarAudioDoArquivo(v, captura) {
-  let avisou = false;
-  const conferir = () => {
-    if (avisou || document.getElementById("v-local") !== v || v.ended) return;
-    if (v.paused || v.currentTime < 1) return; // espera tocar de verdade; as próximas checagens pegam
+  setTimeout(() => {
+    if (document.getElementById("v-local") !== v || v.paused && !v.ended) return;
     const semFaixa = captura.getAudioTracks().length === 0;
-    const semDecodificar = typeof v.webkitAudioDecodedByteCount === "number" && v.webkitAudioDecodedByteCount === 0;
-    const quadros = v.getVideoPlaybackQuality?.().totalVideoFrames;
-    const semImagem = typeof quadros === "number" && v.currentTime > 3 && quadros === 0;
-    if (semImagem) {
-      avisou = true;
-      aviso("Este arquivo está transmitindo sem imagem: o navegador não decodifica o vídeo dele (comum em HEVC/H.265). Converta para MP4 (H.264 + AAC) e transmita de novo.");
-      return;
-    }
+    const semDecodificar = typeof v.webkitAudioDecodedByteCount === "number" && v.currentTime > 1 && v.webkitAudioDecodedByteCount === 0;
     if (semFaixa || semDecodificar) {
-      avisou = true;
-      aviso("Este arquivo está sem som: o navegador não toca o formato de áudio dele (comum em .mkv dual audio: AC3, DTS, E-AC3). Para ficar só o português: 1) descubra qual faixa é a PT-BR com: ffprobe -v error -select_streams a -show_entries stream=index:stream_tags=language,title -of default=noprint_wrappers=1 filme.mkv  2) converta pegando essa faixa — se o português for a SEGUNDA faixa de áudio: ffmpeg -i filme.mkv -map 0:v:0 -map 0:a:1 -c:v copy -c:a aac -b:a 192k filme-ptbr.mp4 (troque o 1 pelo número da faixa PT-BR menos 1; em dual audio a primeira faixa costuma ser o inglês).");
+      aviso("Este arquivo está sem som: o navegador não toca o formato de áudio dele (comum em .mkv dual audio: AC3, DTS, E-AC3). Converta o áudio para AAC e transmita de novo. Passo a passo: ffmpeg -i filme.mkv -map 0:v:0 -map 0:a:0 -c:v copy -c:a aac -b:a 192k filme.mp4");
     }
-  };
-  for (const ms of [2500, 6000, 12000, 25000]) setTimeout(conferir, ms);
-  v.addEventListener("play", () => setTimeout(conferir, 2500));
+  }, 3000);
 }
 
 function atualizarBotoes() {
   const transmitindo = !!locais.tela;
-  const outroTransmitindo = !!sharerId && sharerId !== myId;
-  // Com outra pessoa transmitindo, espectador não vê controles da transmissão
-  // (trocar fonte, qualidade, parar). Volume/mudo e tela cheia locais continuam.
-  $("tela").hidden = semCaptura || outroTransmitindo;
-  $("arquivo-label").hidden = semArquivo || outroTransmitindo;
+  $("tela").hidden = transmitindo || semCaptura;
+  $("arquivo-label").hidden = transmitindo || semArquivo;
   $("parar").hidden = !transmitindo;
-  $("qualidade").hidden = (semCaptura && semArquivo) || outroTransmitindo;
-  $("imersivo-pausa").hidden = !(modoArquivo && sharerId === myId);
+  $("qualidade").hidden = semCaptura && semArquivo; // só quem transmite usa a qualidade
   document.body.classList.toggle("so-assiste", semCaptura && semArquivo);
 }
 
@@ -942,12 +716,9 @@ function aplicarVolume(peerId) {
 
 function aplicarVolumeFilme() {
   const v = volDe(FILME);
-  const alvos = [...document.querySelectorAll("#palco video[data-stream]")];
-  const local = $("v-local");
-  if (modoArquivo && local) alvos.push(local); // quem transmite arquivo também muta/ajusta o próprio som
-  alvos.forEach((el) => {
-    if (v === 1) { desligarGanho(el); el.volume = 1; if (el === local) el.muted = false; return; }
-    if (!ligarGanho(el, v)) { el.volume = Math.min(1, v); if (el === local) el.muted = v === 0; }
+  document.querySelectorAll("#palco video[data-stream]").forEach((el) => {
+    if (v === 1) { desligarGanho(el); el.volume = 1; return; }
+    if (!ligarGanho(el, v)) el.volume = Math.min(1, v);
   });
   const b = $("filme-vol");
   b.dataset.vol = v === 1 ? "" : String(Math.round(v * 100));
@@ -1523,58 +1294,25 @@ quadro.addEventListener("click", (e) => {
   if (quadro.classList.contains("sair-visivel")) esconderSair(); else mostrarSair();
 });
 
-let girado = false; // palco rodado 90° por CSS (iPhone em retrato, vídeo paisagem)
-let naoReentrar = false; // saiu na mão em paisagem: não reentra sozinho até voltar ao retrato
-let volAntesMudo = null;
-
-const emImersivo = () => quadro.classList.contains("pseudo-cheia");
-const retrato = () => innerHeight >= innerWidth;
-function videoPaisagem() {
-  const v = filmeEl() || $("v-local");
-  return !v || !v.videoWidth || v.videoWidth >= v.videoHeight; // sem vídeo ainda: assume paisagem
-}
-function aplicarGiro() {
-  const ativo = emImersivo() && girado && retrato();
-  quadro.classList.toggle("girado", ativo);
-  $("imersivo-girar").setAttribute("aria-pressed", String(ativo));
-}
-
-function sairCheia(manual) {
-  if (manual && !retrato()) naoReentrar = true;
+function sairCheia() {
   if (cheiaNativa()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
-  quadro.classList.remove("pseudo-cheia", "girado");
-  document.body.classList.remove("trava", "imersivo");
+  quadro.classList.remove("pseudo-cheia");
+  document.body.classList.remove("trava");
   $("sair-cheia").hidden = true;
-  $("imersivo").hidden = true;
   esconderSair();
   restaurarControlesOriginais();
   try { screen.orientation?.unlock?.(); } catch {}
 }
 
-function atualizarAlturaImersivo() {
-  const h = window.visualViewport?.height || innerHeight;
-  document.documentElement.style.setProperty("--loge-vh", h + "px");
-}
-window.visualViewport?.addEventListener("resize", atualizarAlturaImersivo);
 function cheiaFalsa() {
-  atualizarAlturaImersivo();
   quadro.classList.add("pseudo-cheia");
-  document.body.classList.add("trava", "imersivo");
+  document.body.classList.add("trava");
   $("sair-cheia").hidden = false;
-  $("imersivo").hidden = false;
-  // Em retrato com vídeo paisagem, já entra girado: virando o aparelho (mesmo com a
-  // rotação travada) o filme preenche a tela deitado, como um player de verdade.
-  girado = retrato() && videoPaisagem();
-  aplicarGiro();
-  mostrarSair();
   moverControlesParaQuadro();
 }
 
-async function alternarCheia() {
-  if (cheiaNativa() || quadro.classList.contains("pseudo-cheia")) return sairCheia(true);
-  // iPhone (Safari/Brave iOS) não tem fullscreen de elemento nem trava de orientação:
-  // o modo imersivo próprio é o caminho. Android/PC seguem no fullscreen nativo.
-  if (isIOS || (telaPequenaToque() && !(quadro.requestFullscreen || quadro.webkitRequestFullscreen))) return cheiaFalsa();
+$("tela-cheia").onclick = async () => {
+  if (cheiaNativa() || quadro.classList.contains("pseudo-cheia")) return sairCheia();
 
   const pedir = quadro.requestFullscreen || quadro.webkitRequestFullscreen;
   if (pedir) {
@@ -1591,42 +1329,9 @@ async function alternarCheia() {
 
   // Não usamos o player nativo do iPhone: ele esconde os controles HTML sobre o vídeo.
   cheiaFalsa();
-}
-$("tela-cheia").onclick = alternarCheia;
-$("cheia-palco").onclick = alternarCheia;
-$("imersivo-girar").onclick = () => { girado = !girado; aplicarGiro(); mostrarSair(); };
-$("imersivo-mudo").onclick = () => {
-  const atual = volDe(FILME);
-  if (atual > 0) { volAntesMudo = atual; volumes.set(FILME, 0); }
-  else volumes.set(FILME, volAntesMudo || 1);
-  aplicarVolumeFilme();
-  $("imersivo-mudo").setAttribute("aria-pressed", String(volDe(FILME) === 0));
-  mostrarSair();
-};
-$("imersivo-pausa").onclick = () => {
-  // Pausar/tocar é controle da transmissão: só o aparelho transmissor (arquivo local).
-  // Espectador não pausa o filme dos outros; volume e tela cheia dele seguem nos botões vizinhos.
-  if (modoArquivo && sharerId === myId) { const v = $("v-local"); if (v) (v.paused ? v.play().catch(() => {}) : v.pause()); }
-  mostrarSair();
 };
 
-// Virou o aparelho de verdade para paisagem assistindo: o palco preenche a tela sozinho.
-let eraRetrato = retrato();
-function aoGirarAparelho() {
-  const agoraRetrato = retrato();
-  if (agoraRetrato) naoReentrar = false;
-  if (emImersivo()) aplicarGiro();
-  else if (eraRetrato && !agoraRetrato && !naoReentrar && telaPequenaToque() &&
-           !$("sala").hidden && filmeEl() && videoPaisagem() &&
-           !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) {
-    cheiaFalsa(); // em paisagem entra sem girar: já preenche a tela
-  }
-  eraRetrato = agoraRetrato;
-}
-addEventListener("orientationchange", () => setTimeout(aoGirarAparelho, 60));
-addEventListener("resize", aoGirarAparelho);
-
-$("sair-cheia").onclick = () => sairCheia(true);
+$("sair-cheia").onclick = sairCheia;
 document.addEventListener("fullscreenchange", () => {
   if (!document.fullscreenElement) sairCheia();
   else { moverControlesParaQuadro(); }
@@ -1661,46 +1366,28 @@ $("copiar").onclick = async () => {
 
 const anterior = {};
 setInterval(async () => {
-  // Quem transmite: fps real pelos quadros codificados (framesPerSecond pode
-  // vir zerado) e adaptação a cada 1s. Quem assiste: resolução/fps recebidos.
+  if (!locais.tela) { $("stats").textContent = ""; return; }
   for (const [id, p] of peers) {
-    if (locais.tela) {
-      const s = p.senders.tela.find((x) => x.track?.kind === "video");
-      if (!s) continue;
-      (await s.getStats()).forEach((r) => {
-        if (r.type !== "outbound-rtp" || r.kind !== "video") return;
-        const ant = anterior[id];
-        if (ant && r.timestamp > ant.t) {
-          const seg = (r.timestamp - ant.t) / 1000;
-          const mbps = ((r.bytesSent - ant.bytes) * 8) / seg / 1e6;
-          const fpsReal = r.framesEncoded != null && ant.frames != null
-            ? (r.framesEncoded - ant.frames) / seg : r.framesPerSecond || 0;
-          $("stats").textContent =
-            `${r.frameWidth}x${r.frameHeight} · ${Math.round(fpsReal)} fps · ` +
-            `${mbps.toFixed(1)} Mbps · ${textoTrava()}`;
-          ajustarAdaptacao(r, fpsReal);
-        }
-        anterior[id] = { bytes: r.bytesSent, t: r.timestamp, frames: r.framesEncoded };
-      });
-    } else {
-      const rec = p.pc.getReceivers?.().find((x) => x.track?.kind === "video" && x.track.readyState === "live");
-      if (!rec) continue;
-      (await rec.getStats()).forEach((r) => {
-        if (r.type !== "inbound-rtp" || r.kind !== "video" || !r.frameWidth) return;
-        const ant = anterior[id];
-        if (ant && r.timestamp > ant.t && r.framesDecoded != null && ant.frames != null) {
-          const fpsReal = (r.framesDecoded - ant.frames) / ((r.timestamp - ant.t) / 1000);
-          $("stats").textContent = `recebendo ${r.frameWidth}x${r.frameHeight} · ${Math.round(fpsReal)} fps`;
-        }
-        anterior[id] = { t: r.timestamp, frames: r.framesDecoded };
-      });
-    }
+    const s = p.senders.tela.find((x) => x.track?.kind === "video");
+    if (!s) continue;
+    (await s.getStats()).forEach((r) => {
+      if (r.type !== "outbound-rtp" || r.kind !== "video") return;
+      const ant = anterior[id];
+      if (ant) {
+        const mbps = ((r.bytesSent - ant.bytes) * 8) / ((r.timestamp - ant.t) / 1000) / 1e6;
+        $("stats").textContent =
+          `${r.frameWidth}x${r.frameHeight} · ${Math.round(r.framesPerSecond || 0)} fps · ` +
+          `${mbps.toFixed(1)} Mbps · ${r.encoderImplementation || ""}`;
+      }
+      anterior[id] = { bytes: r.bytesSent, t: r.timestamp };
+    });
     break;
   }
-  if (!peers.size) $("stats").textContent = "";
-}, 1000);
+}, 2000);
 
-/* ---------- palco único: só quem transmite controla a transmissão (controle-so-transmissor-v1) ---------- */
+/* ---------- palco único, anfitrião e controle do player ---------- */
+$("liberar").onclick = () => { if (ws?.readyState === 1) ws.send(JSON.stringify({ type: "release" })); };
+
 function reservarPalco() {
   return new Promise((ok) => {
     if (ws?.readyState !== 1) return ok({ type: "share-denied" });
@@ -1711,7 +1398,7 @@ function reservarPalco() {
 }
 const negarPalco = (r) => aviso(r.by ? `${r.by} já está transmitindo.` : "Não consegui reservar o palco.");
 
-const enviarCmd = (d) => sharerId === myId && ws?.readyState === 1 && ws.send(JSON.stringify({ type: "sync", data: { k: "cmd", ...d } }));
+const enviarCmd = (d) => ws?.readyState === 1 && ws.send(JSON.stringify({ type: "sync", data: { k: "cmd", ...d } }));
 
 function enviarEstado() {
   const v = $("v-local");
@@ -1724,12 +1411,10 @@ function tratarSync(from, d) {
   if (!d) return;
   if (d.k === "mic" && ["on", "mudo", "off"].includes(d.e)) definirVoz(from, d.e);
   if (d.k === "estado" && from === sharerId) { estadoRemoto = { ...d, t: Date.now() }; renderRemoto(); }
-  if (d.k === "cmd" && modoArquivo && from === sharerId && sharerId !== myId) {
+  if (d.k === "cmd" && modoArquivo) {
     const v = $("v-local");
     if (!v) return;
     if (d.acao === "seek" && Number.isFinite(d.t)) v.currentTime = d.t;
-    if (d.acao === "pausar") v.pause();
-    if (d.acao === "tocar") v.play().catch(() => {});
     setTimeout(enviarEstado, 150);
   }
 }
@@ -1742,27 +1427,18 @@ const fmt = (s) => {
 
 function renderRemoto() {
   atualizarMiniTela();
-  const euTransmitoArquivo = modoArquivo && sharerId === myId;
-  $("remoto").hidden = !euTransmitoArquivo && !document.querySelector("#palco video[data-stream]");
+  $("remoto").hidden = !document.querySelector("#palco video[data-stream]");
   const vivo = estadoRemoto && Date.now() - estadoRemoto.t < 3500;
-  const vLocal = euTransmitoArquivo ? $("v-local") : null;
-  const pos = vLocal ? vLocal.currentTime : vivo ? estadoRemoto.pos : null;
-  const dur = vLocal ? vLocal.duration || 0 : vivo ? estadoRemoto.dur : 0;
-  // Buscar (seek) é controle da transmissão: só o transmissor vê o slider.
-  // O espectador continua vendo o tempo e o volume local dele.
-  $("rc-seek").hidden = !euTransmitoArquivo;
-  $("rc-tempo").hidden = pos === null;
-  if (pos === null) return;
-  if (!arrastando) $("rc-seek").value = dur ? (pos / dur) * 1000 : 0;
-  $("rc-tempo").textContent = `${fmt(pos)} / ${fmt(dur)}`;
+  for (const id of ["rc-seek", "rc-tempo"]) $(id).hidden = !vivo;
+  if (!vivo) return;
+  if (!arrastando) $("rc-seek").value = estadoRemoto.dur ? (estadoRemoto.pos / estadoRemoto.dur) * 1000 : 0;
+  $("rc-tempo").textContent = `${fmt(estadoRemoto.pos)} / ${fmt(estadoRemoto.dur)}`;
 }
 setInterval(renderRemoto, 1000);
 
 $("rc-seek").oninput = () => (arrastando = true);
 $("rc-seek").onchange = () => {
   arrastando = false;
-  const v = $("v-local");
-  if (modoArquivo && sharerId === myId && v?.duration)
-    v.currentTime = ($("rc-seek").value / 1000) * v.duration;
+  if (estadoRemoto?.dur) enviarCmd({ acao: "seek", t: ($("rc-seek").value / 1000) * estadoRemoto.dur });
 };
 atualizarBotoes(); // esconde o que este navegador não consegue fazer
