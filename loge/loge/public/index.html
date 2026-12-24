@@ -11,303 +11,124 @@
   <link rel="icon" href="/logo.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css">
 </head>
-<body class="home-app">
-  <header id="conta-barra">
-    <a class="conta-marca" href="/" aria-label="Loge, início"><img src="/logo.svg" alt="" width="30" height="30"><span>LOGE</span></a>
-    <div id="conta-acoes" hidden>
-      <button id="conta-entrar" class="btn">Entrar</button>
-      <button id="conta-criar" class="btn primario">Criar conta</button>
-    </div>
-    <div id="conta-usuario" hidden>
-      <button id="conta-perfil" class="conta-perfil" type="button" aria-label="Abrir meu perfil">
-        <span id="conta-foto" class="disco mini-disco"></span>
-        <strong id="conta-nome"></strong>
-      </button>
-      <button id="conta-sair" class="btn discreto">Sair</button>
-    </div>
-  </header>
+<body>
+  <main id="entrada" class="home">
+    <!-- 1) sem perfil: criar ou recuperar -->
+    <section id="sem-perfil" class="cartao" hidden>
+      <img src="/logo.svg" alt="" width="96" height="96">
+      <h1 class="marca">Loge</h1>
+      <span class="filete"></span>
+      <p class="tag">Seu camarote particular.</p>
 
-  <!-- conta (Supabase): folha no celular, diálogo no PC -->
-  <div id="conta-modal" hidden role="dialog" aria-modal="true" aria-label="Conta no Loge">
-    <div class="conta-cartao">
-      <button id="conta-fechar" class="conta-fechar" aria-label="Fechar">×</button>
-      <img src="/logo.svg" alt="" width="44" height="44">
-      <h2 class="marca-titulo">Sua conta no Loge</h2>
-      <p id="conta-aviso" class="sub peq" hidden></p>
-
-      <form id="form-entrar" class="conta-form">
-        <input id="entrar-email" type="email" placeholder="E-mail" autocomplete="email" required>
-        <input id="entrar-senha" type="password" placeholder="Senha" autocomplete="current-password" required>
-        <button class="btn primario grande">Entrar</button>
-        <button type="button" id="ir-criar" class="link">Ainda não tenho conta</button>
-      </form>
-
-      <form id="form-criar" class="conta-form" hidden>
-        <input id="criar-nome" placeholder="Nome de usuário" maxlength="24" autocomplete="nickname" required>
-        <input id="criar-email" type="email" placeholder="E-mail" autocomplete="email" required>
-        <input id="criar-senha" type="password" placeholder="Senha (mín. 6 caracteres)" autocomplete="new-password" required>
-        <button class="btn primario grande">Criar conta</button>
-        <button type="button" id="ir-entrar" class="link">Já tenho conta</button>
-      </form>
-
-      <div class="conta-ou" id="conta-ou" hidden><span>ou</span></div>
-      <button id="conta-google" class="btn grande conta-google" hidden>Continuar com Google</button>
-      <p id="conta-erro" class="sub erro" hidden></p>
-    </div>
-  </div>
-
-  <main id="entrada" class="app">
-    <!-- ============ INÍCIO ============ -->
-    <section id="tela-inicio" class="tela" aria-label="Início">
-      <div class="saudacao">
-        <span id="saudacao-foto" class="disco saudacao-disco" hidden></span>
-        <div>
-          <h1 id="saudacao-titulo">Seu camarote particular</h1>
-          <p id="saudacao-sub">Crie uma sala, mande o link e aperte o play.</p>
+      <!-- passo 1: nome -->
+      <div id="passo-nome">
+        <input id="novo-nome" placeholder="Seu nome" maxlength="24" autocomplete="nickname">
+        <button id="ir-avatar" class="btn primario grande">Continuar</button>
+        <button id="so-rapida" class="link">Só quero uma sala rápida</button>
+        <div id="recuperar" hidden class="bloco">
+          <input id="codigo-in" placeholder="Cole o código aqui" autocomplete="off" spellcheck="false">
+          <button id="recuperar-ok" class="btn">Recuperar perfil</button>
         </div>
+        <p id="erro-perfil" class="sub erro" hidden></p>
       </div>
 
-      <button id="abrir-criar-sala" class="btn primario criacao" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        Criar sala
-      </button>
+      <!-- passo 2: escolha do avatar -->
+      <div id="passo-avatar" hidden>
+        <p class="sub">Escolha um avatar ou envie uma foto.</p>
 
-      <nav class="lista-acoes" aria-label="Outras formas de entrar">
-        <button id="abrir-codigo" class="item-acao" type="button">
-          <span class="item-icone"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 4l3 3M14 7l3 3"/></svg></span>
-          <span class="item-texto"><strong>Entrar com código</strong><small>Recebeu um código ou link?</small></span>
-          <svg class="item-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-        </button>
-        <button id="abrir-rapida" class="item-acao" type="button">
-          <span class="item-icone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2Z"/></svg></span>
-          <span class="item-texto"><strong>Sala rápida</strong><small>Sem conta, para uma noite só</small></span>
-          <svg class="item-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-        </button>
-      </nav>
-
-      <div id="inicio-visitante" class="convite" hidden>
-        <p>Quer salas com link fixo e seu avatar em qualquer aparelho?</p>
-        <button id="inicio-criar-perfil" class="btn" type="button">Criar meu perfil</button>
-      </div>
-    </section>
-
-    <!-- ============ SALAS ============ -->
-    <section id="tela-salas" class="tela" aria-label="Salas" hidden>
-      <div class="tela-topo">
-        <h1>Salas</h1>
-        <button id="salas-nova" class="btn primario" type="button">Nova sala</button>
-      </div>
-      <section id="minhas-salas" hidden>
-        <div id="minhas" class="lista-salas"></div>
-      </section>
-      <div id="salas-sem-perfil" class="vazio" hidden>
-        <img src="/logo.svg" alt="" width="52" height="52">
-        <p>Suas salas fixas moram aqui.<br>Crie um perfil para ter a primeira.</p>
-        <button id="salas-criar-perfil" class="btn primario grande" type="button">Criar meu perfil</button>
-      </div>
-    </section>
-
-    <!-- ============ PERFIL ============ -->
-    <section id="tela-perfil" class="tela" aria-label="Perfil" hidden>
-      <!-- sem perfil: criar ou recuperar -->
-      <div id="sem-perfil" hidden>
-        <div class="perfil-entrada">
-          <img src="/logo.svg" alt="" width="56" height="56">
-          <h1>Crie seu perfil</h1>
-          <p>Nome e avatar, sem senha.<br>Suas salas ficam guardadas neste aparelho.</p>
+        <div class="avatar-preview">
+          <span id="novo-foto" class="disco grande-disco"></span>
         </div>
-        <div id="passo-nome" class="passo-perfil">
-          <input id="novo-nome" placeholder="Seu nome" maxlength="24" autocomplete="nickname">
-          <button id="ir-avatar" class="btn primario grande">Continuar</button>
-          <button id="mostrar-recuperar" class="link" type="button">Já tenho um código de perfil</button>
-          <div id="recuperar" hidden class="bloco">
-            <input id="codigo-in" placeholder="Cole o código aqui" autocomplete="off" spellcheck="false">
-            <button id="recuperar-ok" class="btn">Recuperar perfil</button>
+
+        <div class="avatar-selector">
+          <div class="avatar-tabs" role="tablist">
+            <button type="button" class="avatar-tab ativo" data-cat="historicas">Históricas</button>
+            <button type="button" class="avatar-tab" data-cat="cinema">Cinema</button>
+            <button type="button" class="avatar-tab" data-cat="monstros">Monstros</button>
           </div>
-          <p id="erro-perfil" class="sub erro" hidden></p>
+          <div id="avatar-grid" class="avatar-grid"></div>
         </div>
-      </div>
 
-      <!-- com perfil -->
-      <div id="com-perfil" hidden>
-        <div class="perfil-topo">
-          <span id="meu-foto" class="disco perfil-disco"></span>
-          <h1 id="meu-nome"></h1>
-        </div>
-        <nav class="lista-acoes" aria-label="Opções do perfil">
-          <button id="trocar-avatar-ed" class="item-acao" type="button">
-            <span class="item-icone"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/></svg></span>
-            <span class="item-texto"><strong>Trocar avatar</strong></span>
-            <svg class="item-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-          </button>
-          <button id="editar-perfil" class="item-acao" type="button">
-            <span class="item-icone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L8 20l-5 1 1-5L17 3Z"/></svg></span>
-            <span class="item-texto"><strong>Editar nome</strong></span>
-            <svg class="item-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-          </button>
-          <button id="ver-codigo" class="item-acao" type="button">
-            <span class="item-icone"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 4l3 3M14 7l3 3"/></svg></span>
-            <span class="item-texto"><strong>Meu código</strong><small>Recupera perfil e salas</small></span>
-            <svg class="item-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-          </button>
-          <button id="sair-perfil" class="item-acao perigo" type="button">
-            <span class="item-icone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3M16 17l5-5-5-5M21 12H9"/></svg></span>
-            <span class="item-texto"><strong id="sair-perfil-txt">Sair da conta</strong></span>
-          </button>
-        </nav>
-      </div>
+        <label class="foto-botao" style="margin-top:.6rem">
+          <small>Ou enviar minha foto</small>
+          <input id="novo-arquivo" type="file" accept="image/*" hidden>
+        </label>
 
-      <footer class="credito">Desenvolvido por <a href="https://iego.onrender.com" target="_blank" rel="noopener">Iego</a></footer>
-    </section>
-  </main>
-
-  <!-- ============ FOLHAS ============ -->
-  <div id="folha-fundo" hidden>
-    <section id="folha-criar" class="folha" role="dialog" aria-modal="true" aria-label="Criar sala" hidden>
-      <div class="folha-topo"><h2>Criar sala</h2><button class="folha-fechar" data-fechar aria-label="Fechar">×</button></div>
-      <p class="folha-sub">Link fixo, você é o anfitrião.</p>
-      <form id="nova-fixa" class="folha-form">
-        <input id="fx-nome" placeholder="Nome da sala (ex.: Cinema de sexta)" maxlength="40" required>
-        <input id="fx-senha" type="password" placeholder="Senha (opcional)" maxlength="64" autocomplete="new-password">
-        <button class="btn primario grande">Criar sala</button>
-        <p id="fx-erro" class="sub erro" hidden></p>
-      </form>
-      <div id="criar-sem-perfil" class="folha-form" hidden>
-        <p class="folha-sub">Salas fixas pedem um perfil — leva dez segundos.</p>
-        <button id="criar-ir-perfil" class="btn primario grande" type="button">Criar meu perfil</button>
-      </div>
-    </section>
-
-    <section id="folha-codigo" class="folha" role="dialog" aria-modal="true" aria-label="Entrar com código" hidden>
-      <div class="folha-topo"><h2>Entrar com código</h2><button class="folha-fechar" data-fechar aria-label="Fechar">×</button></div>
-      <form id="entrar-codigo-form" class="folha-form">
-        <input id="codigo-sala" placeholder="Código ou link da sala" autocomplete="off" spellcheck="false">
-        <button class="btn primario grande">Entrar</button>
-        <p id="codigo-sala-erro" class="sub erro" hidden></p>
-      </form>
-    </section>
-
-    <section id="folha-rapida" class="folha" role="dialog" aria-modal="true" aria-label="Sala rápida" hidden>
-      <div class="folha-topo"><h2>Sala rápida</h2><button class="folha-fechar" data-fechar aria-label="Fechar">×</button></div>
-      <p class="folha-sub">Sem conta, para uma noite só.</p>
-      <div class="folha-form">
-        <input id="senha-sala" type="password" placeholder="Senha (opcional)" maxlength="64" autocomplete="new-password">
-        <button id="criar" class="btn primario grande">Abrir sala rápida</button>
-      </div>
-    </section>
-
-    <section id="folha-sala" class="folha" role="dialog" aria-modal="true" aria-label="Ações da sala" hidden>
-      <div class="folha-topo"><h2 id="folha-sala-nome"></h2><button class="folha-fechar" data-fechar aria-label="Fechar">×</button></div>
-      <p id="folha-sala-link" class="folha-sub folha-link"></p>
-      <nav class="lista-acoes" aria-label="Ações da sala">
-        <a id="folha-sala-entrar" class="item-acao" href="#">
-          <span class="item-texto"><strong>Entrar na sala</strong></span>
-          <svg class="item-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-        </a>
-        <button id="folha-sala-copiar" class="item-acao" type="button">
-          <span class="item-texto"><strong>Copiar link</strong></span>
-        </button>
-        <button id="folha-sala-editar" class="item-acao" type="button">
-          <span class="item-texto"><strong>Editar</strong><small>Nome e senha</small></span>
-        </button>
-        <button id="folha-sala-excluir" class="item-acao perigo" type="button">
-          <span class="item-texto"><strong>Excluir sala</strong></span>
-        </button>
-      </nav>
-    </section>
-
-    <!-- escolher avatar ao criar o perfil -->
-    <section id="passo-avatar" class="folha folha-avatar" role="dialog" aria-modal="true" aria-label="Escolha seu avatar" hidden>
-      <div class="folha-topo"><h2>Escolha seu avatar</h2><button class="folha-fechar" data-fechar aria-label="Fechar">×</button></div>
-      <div class="avatar-preview">
-        <span id="novo-foto" class="disco grande-disco"></span>
-        <div class="avatar-trocar">
-          <button type="button" id="trocar-avatar" class="btn" aria-expanded="true">Avatares</button>
-          <label class="foto-botao">
-            <small>Enviar foto</small>
-            <input id="novo-arquivo" type="file" accept="image/*" hidden>
-          </label>
-        </div>
-      </div>
-      <div class="avatar-selector" id="galeria-novo">
-        <div class="avatar-cats" role="tablist" aria-label="Categorias de avatar"></div>
-        <div class="avatar-tabs" role="tablist" aria-label="Estilos de avatar"></div>
-        <div id="avatar-grid" class="avatar-grid"></div>
-        <div class="avatar-rodape">
-          <small class="avatar-contador"></small>
-          <button type="button" id="embaralhar" class="link">Embaralhar</button>
-        </div>
-      </div>
-      <div class="folha-form">
         <button id="criar-perfil" class="btn primario grande">Criar perfil</button>
-        <button id="voltar-nome" class="link" type="button">Voltar</button>
+        <button id="voltar-nome" class="link">Voltar</button>
         <p id="erro-avatar" class="sub erro" hidden></p>
       </div>
     </section>
 
-    <!-- trocar avatar de quem já tem perfil -->
-    <section id="bloco-editar" class="folha folha-avatar" role="dialog" aria-modal="true" aria-label="Trocar avatar" hidden>
-      <div class="folha-topo"><h2>Trocar avatar</h2><button class="folha-fechar" data-fechar aria-label="Fechar">×</button></div>
-      <div class="avatar-preview">
-        <span id="ed-foto" class="disco grande-disco"></span>
-        <label class="foto-botao">
-          <small>Enviar foto</small>
+    <!-- 2) com perfil -->
+    <section id="com-perfil" class="painel-home" hidden>
+      <header class="topo-home">
+        <span id="meu-foto" class="disco"></span>
+        <div class="quem"><small>Perfil</small><strong id="meu-nome"></strong></div>
+        <button id="editar-perfil" class="btn">Editar</button>
+        <button id="ver-codigo" class="btn">Meu código</button>
+        <button id="sair-perfil" class="btn">Sair</button>
+      </header>
+
+      <div id="bloco-editar" class="bloco" hidden>
+        <div class="avatar-preview">
+          <span id="ed-foto" class="disco grande-disco"></span>
+        </div>
+        <div class="avatar-selector">
+          <div class="avatar-tabs" role="tablist">
+            <button type="button" class="avatar-tab ativo" data-cat="historicas" data-ed="1">Históricas</button>
+            <button type="button" class="avatar-tab" data-cat="cinema" data-ed="1">Cinema</button>
+            <button type="button" class="avatar-tab" data-cat="monstros" data-ed="1">Monstros</button>
+          </div>
+          <div id="avatar-grid-ed" class="avatar-grid"></div>
+        </div>
+        <label class="foto-botao" style="margin-top:.5rem">
+          <small>Ou enviar outra foto</small>
           <input id="ed-arquivo" type="file" accept="image/*" hidden>
         </label>
+        <input id="ed-nome" placeholder="Seu nome" maxlength="24">
+        <button id="ed-salvar" class="btn primario">Salvar</button>
       </div>
-      <div class="avatar-selector" id="galeria-ed">
-        <div class="avatar-cats" role="tablist" aria-label="Categorias de avatar"></div>
-        <div class="avatar-tabs" role="tablist" aria-label="Estilos de avatar"></div>
-        <div id="avatar-grid-ed" class="avatar-grid"></div>
-        <div class="avatar-rodape">
-          <small class="avatar-contador"></small>
-          <button type="button" id="embaralhar-ed" class="link">Embaralhar</button>
-        </div>
-      </div>
-      <div class="folha-form">
-        <button class="btn primario grande" data-fechar type="button">Pronto</button>
-      </div>
-    </section>
 
-    <section id="folha-nome" class="folha" role="dialog" aria-modal="true" aria-label="Editar nome" hidden>
-      <div class="folha-topo"><h2>Editar nome</h2><button class="folha-fechar" data-fechar aria-label="Fechar">×</button></div>
-      <div class="folha-form">
-        <input id="ed-nome" placeholder="Seu nome" maxlength="24" autocomplete="nickname">
-        <button id="ed-salvar" class="btn primario grande">Salvar</button>
+      <div id="bloco-codigo" class="bloco" hidden>
+        <p class="sub">Este código é a chave do seu perfil e das suas salas fixas. Guarde num lugar seguro: com ele você recupera tudo em outro aparelho ou se limpar os dados do navegador. <strong>Quem tiver o código vira você: não mostre a ninguém.</strong></p>
+        <code id="codigo-txt"></code>
+        <button id="copiar-codigo" class="btn">Copiar código</button>
       </div>
-    </section>
 
-    <section id="bloco-codigo" class="folha" role="dialog" aria-modal="true" aria-label="Meu código" hidden>
-      <div class="folha-topo"><h2>Meu código</h2><button class="folha-fechar" data-fechar aria-label="Fechar">×</button></div>
-      <p class="folha-sub">Guarde este código: ele recupera seu perfil e suas salas em outro aparelho. <strong>Não mostre a ninguém.</strong></p>
-      <code id="codigo-txt"></code>
-      <div class="folha-form">
-        <button id="copiar-codigo" class="btn primario grande">Copiar código</button>
+      <h2 class="marca-titulo">Minhas salas fixas</h2>
+      <p class="sub peq">O link nunca muda e a sala não some quando fica vazia. Você é sempre o anfitrião.</p>
+      <div id="minhas" class="lista"></div>
+
+      <form id="nova-fixa" class="bloco linha">
+        <input id="fx-nome" placeholder="Nome da sala (ex.: Cinema de sexta)" maxlength="40" required>
+        <input id="fx-senha" type="password" placeholder="Senha (opcional)" maxlength="64" autocomplete="new-password">
+        <button class="btn primario">Criar sala fixa</button>
+        <p id="fx-erro" class="sub erro" hidden></p>
+      </form>
+
+      <h2 class="marca-titulo">Sala rápida</h2>
+      <p class="sub peq">Some quando todo mundo sai. Boa para uma noite só.</p>
+      <div class="bloco linha">
+        <input id="senha-sala" type="password" placeholder="Senha (opcional)" maxlength="64" autocomplete="new-password">
+        <button id="criar" class="btn">Criar sala rápida</button>
       </div>
     </section>
-  </div>
 
-  <p id="aviso-app" role="status" hidden></p>
-
-  <!-- abas inferiores -->
-  <nav id="abas" aria-label="Navegação">
-    <button class="aba ativa" data-aba="inicio" type="button" aria-current="page">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8"/><path d="M5 9.5V21h14V9.5"/></svg>
-      <span>Início</span>
-    </button>
-    <button class="aba" data-aba="salas" type="button">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3V9Z"/></svg>
-      <span>Salas</span>
-    </button>
-    <button class="aba" data-aba="perfil" type="button">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>
-      <span>Perfil</span>
-    </button>
-  </nav>
-
+    <!-- 3) sala rápida sem perfil -->
+    <section id="rapida" class="cartao" hidden>
+      <img src="/logo.svg" alt="" width="96" height="96">
+      <h1 class="marca">Loge</h1>
+      <span class="filete"></span>
+      <input id="senha-sala-g" type="password" placeholder="Senha da sala (opcional)" maxlength="64">
+      <button id="criar-g" class="btn primario grande">Criar sala rápida</button>
+      <p class="sub">Depois é só mandar o link para os amigos.</p>
+      <button id="voltar-g" class="link">Voltar</button>
+    </section>
+  </main>
   <script type="module" src="/home.js"></script>
 </body>
 </html>

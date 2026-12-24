@@ -128,10 +128,9 @@ function donoOk(f, perfil) {
 }
 
 const AVATAR_RE = /^\/avatars_loge\/avatars\/(historicas|cinema|monstros)\/foto_\d{2}\.png$/;
-const DICEBEAR_RE = /^https:\/\/api\.dicebear\.com\/9\.x\/(notionists-neutral|adventurer-neutral|avataaars-neutral|pixel-art-neutral|croodles-neutral|big-ears-neutral|lorelei-neutral|bottts-neutral|notionists|adventurer|open-peeps|avataaars|big-smile|fun-emoji|pixel-art|identicon|personas|croodles|big-ears|initials|lorelei|miniavs|bottts|thumbs|shapes|micah|dylan|rings|glass)\/svg\?seed=[A-Za-z0-9_-]{1,64}$/;
 const fotoValida = (f) => {
   if (typeof f !== "string") return null;
-  if (AVATAR_RE.test(f) || DICEBEAR_RE.test(f)) return f;
+  if (AVATAR_RE.test(f)) return f;
   if (f.length <= FOTO_MAX && FOTO_RE.test(f)) return f;
   return null;
 };
@@ -411,19 +410,14 @@ wss.on("connection", (ws) => {
       room.sharer = null;
       broadcast(room, { type: "sharer", id: null });
     }
-    // Só o aparelho que está transmitindo controla a transmissão: ninguém mais
-    // pausa, busca ou encerra a transmissão alheia, nem o dono da sala.
-    if (msg.type === "release" && room.sharer === id) {
+    if (msg.type === "release" && hostId(room) === id && room.sharer) {
+      const alvo = room.get(room.sharer);
       room.sharer = null;
+      if (alvo) send(alvo.ws, { type: "stop-share" });
       broadcast(room, { type: "sharer", id: null });
     }
-    if (msg.type === "sync" && JSON.stringify(msg.data ?? null).length < 300) {
-      const k = msg.data?.k;
-      // "mic" é estado pessoal de cada um; "estado"/"cmd" são da transmissão e
-      // só valem vindos do transmissor atual. Comando forjado de espectador é ignorado.
-      if (k === "mic" || ((k === "estado" || k === "cmd") && room.sharer === id))
-        broadcast(room, { type: "sync", from: id, data: msg.data }, id);
-    }
+    if (msg.type === "sync" && JSON.stringify(msg.data ?? null).length < 300)
+      broadcast(room, { type: "sync", from: id, data: msg.data }, id);
   });
 
   ws.on("close", () => {
